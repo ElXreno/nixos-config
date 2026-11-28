@@ -20,13 +20,21 @@ import (
 )
 
 var writeTools = map[string]bool{
-	"Write":        true,
-	"Edit":         true,
-	"MultiEdit":    true,
-	"NotebookEdit": true,
+	"Write":                      true,
+	"Edit":                       true,
+	"MultiEdit":                  true,
+	"NotebookEdit":               true,
+	"write_file":                 true,
+	"edit_file":                  true,
+	"write_to_file":              true,
+	"replace_file_content":       true,
+	"multi_replace_file_content": true,
 }
 
-var subjectFields = []string{"command", "file_path", "notebook_path", "path", "url"}
+var subjectFields = []string{
+	"command", "file_path", "notebook_path", "path", "url",
+	"CommandLine", "Path", "TargetFile", "AbsolutePath", "Url", "DirectoryPath", "SearchPath", "SearchDirectory", "Query", "query",
+}
 
 func inputFields(raw json.RawMessage) map[string]json.RawMessage {
 	var fields map[string]json.RawMessage
@@ -62,7 +70,7 @@ func preToolUseTriggers(ctx context.Context, cfg config, e env.Env, in Input) re
 	var r result
 	now := e.Now()
 	if writeTools[in.ToolName] {
-		target := field(inputFields(in.ToolInput), "file_path", "notebook_path")
+		target := field(inputFields(in.ToolInput), "file_path", "notebook_path", "Path", "TargetFile")
 		if dir, ok := protectedBy(e, cwdOf(e, in), target); ok {
 			where := fmt.Sprintf("%s is inside %s, which only the memory store writes.", target, dir)
 			if dir == filepath.Clean(expandHome(e, e.CorePath())) {
@@ -88,7 +96,7 @@ func preToolUseTriggers(ctx context.Context, cfg config, e env.Env, in Input) re
 		return r
 	}
 	defer func() { _ = s.Close() }()
-	hits, err := s.MatchTriggersAt(ctx, in.ToolName, subject(in), here(e, in, cfg))
+	hits, err := matchTriggers(ctx, s, in, subject(in), here(e, in, cfg))
 	if err != nil {
 		r.err = err
 		return r

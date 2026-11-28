@@ -1,10 +1,10 @@
 [
   {
-    "module": "/$bunfs/root/chunk-s0s63g8r.js",
+    "module": "/$bunfs/root/chunk-bjbzb3zh.js",
     "replace": [
       {
-        "old": "let fo=B&&!ve&&De!==void 0?_y(le,\"renderToolResultMessage\")?.(De,M4(G),{verbose:!0,tools:c,theme:T,isTranscriptMode:!0,input:d.input,activeAgents:N}):void 0;let Be=jo!==\"\";",
-        "new": "let fo=B&&!ve&&De!==void 0?_y(le,\"renderToolResultMessage\")?.(De,M4(G),{verbose:!0,tools:c,theme:T,isTranscriptMode:!0,input:d.input,activeAgents:N}):void 0;if(fo===void 0&&!B)try{fo=_y(le,\"renderToolUseProgressMessage\")?.(G.filter((x)=>x.data?.type!==\"hook_progress\"),{tools:c,verbose:!0,inProgressToolCallCount:1})??void 0}catch{}let Be=jo!==\"\";"
+        "old": "let Be=G&&!ge&&Le!==void 0?fS(pe,\"renderToolResultMessage\")?.(Le,H9(Z),{verbose:!0,tools:m,theme:b,isTranscriptMode:!0,input:l.input,activeAgents:N}):void 0;let qe=ro!==\"\";",
+        "new": "let Be=G&&!ge&&Le!==void 0?fS(pe,\"renderToolResultMessage\")?.(Le,H9(Z),{verbose:!0,tools:m,theme:b,isTranscriptMode:!0,input:l.input,activeAgents:N}):void 0;if(Be===void 0&&!G)try{Be=fS(pe,\"renderToolUseProgressMessage\")?.(Z.filter((x)=>x.data?.type!==\"hook_progress\"),{tools:m,verbose:!0,inProgressToolCallCount:1})??void 0}catch{}let qe=ro!==\"\";"
       }
     ]
   }

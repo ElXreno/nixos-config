@@ -18,8 +18,9 @@ const (
 
 func toolPreview(in Input) string {
 	fields := inputFields(in.ToolInput)
-	lead := field(fields, "command", "file_path", "notebook_path", "path", "url", "pattern", "query", "prompt", "subagent_type")
-	desc := field(fields, "description")
+	lead := field(fields, "command", "file_path", "notebook_path", "path", "url", "pattern", "query", "prompt", "subagent_type",
+		"CommandLine", "Path", "TargetFile", "AbsolutePath", "Url", "DirectoryPath", "SearchPath", "SearchDirectory", "Query", "Prompt")
+	desc := field(fields, "description", "toolSummary")
 	switch {
 	case lead != "" && desc != "" && desc != lead:
 		lead += " | " + desc

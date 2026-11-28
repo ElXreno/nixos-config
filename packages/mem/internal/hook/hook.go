@@ -25,6 +25,7 @@ import (
 const (
 	SessionStart     = "session-start"
 	UserPromptSubmit = "user-prompt-submit"
+	PreInvocation    = "pre-invocation"
 	PreToolUse       = "pre-tool-use"
 	SubagentStart    = "subagent-start"
 	ToolFailure      = "post-tool-use-failure"
@@ -43,6 +44,7 @@ const (
 var eventNames = map[string]string{
 	SessionStart:     "SessionStart",
 	UserPromptSubmit: "UserPromptSubmit",
+	PreInvocation:    "PreInvocation",
 	PreToolUse:       "PreToolUse",
 	SubagentStart:    "SubagentStart",
 	ToolFailure:      "PostToolUseFailure",
@@ -50,7 +52,7 @@ var eventNames = map[string]string{
 
 const usage = `usage: mem hook <event> [flags]
 
-events (Claude Code command hooks, hook JSON on stdin, hook JSON on stdout):
+events (Claude Code or Antigravity command hooks, hook JSON on stdin, hook JSON on stdout; pass --harness antigravity for Antigravity JSON):
   session-start        expire state records, emit the usage header, core records of the cwd project and the host and a topic map
                        of title keywords (--map-chars N, --map-keywords N, --no-usage); with --embed-url or MEM_EMBED_URL set it opens and closes a TCP connection to the
                        embedder (100 ms limit) so a socket-activated backend starts early, likewise the reranker with --rerank-url or MEM_RERANK_URL
@@ -66,6 +68,7 @@ events (Claude Code command hooks, hook JSON on stdin, hook JSON on stdout):
                        hash, its first 100 chars, the injected keys with their cosines, the embed outcome and the timings (--no-turns-log: off)
                        text that starts with <agent-message, <task-notification, <system-reminder, <local-command- or a --skip-prefix
                        gets nothing and a turn with status skipped and source naming the marker
+  pre-invocation       Antigravity PreInvocation: runs prompt recall once per user turn and drains triggers queued by PreToolUse
   pre-tool-use         deny file writes into the memory store, emit records whose trigger matches the call; an injection appends the tool
                        name and the keys to turns.jsonl (--no-turns-log: off); a trigger record is injected once per agent
                        (--trigger-once session: once per session, its subagents included)
@@ -264,9 +267,22 @@ func Run(args []string, e env.Env) int {
 		}
 		writeLog(e, event, r.session, "error", strings.Join(append(r.detail, msg), "; "), elapsed)
 		writeTurn(e, cfg, event, r, statusError, elapsed, seenIn.Load())
+		if cfg.isAntigravity() {
+			_, _ = fmt.Fprintln(e.Stdout, antigravityEmpty(event))
+		}
 		return 0
 	}
-	if r.out != nil {
+	if cfg.isAntigravity() {
+		data, err := encodeAntigravity(event, r.out)
+		if err != nil {
+			r.release(e)
+			writeLog(e, event, r.session, "error", err.Error(), elapsed)
+			writeTurn(e, cfg, event, r, statusError, elapsed, seenIn.Load())
+			_, _ = fmt.Fprintln(e.Stdout, antigravityEmpty(event))
+			return 0
+		}
+		_, _ = fmt.Fprintln(e.Stdout, data)
+	} else if r.out != nil {
 		data, err := encode(*r.out)
 		if err != nil {
 			r.release(e)
@@ -275,6 +291,8 @@ func Run(args []string, e env.Env) int {
 			return 0
 		}
 		_, _ = fmt.Fprintln(e.Stdout, data)
+	}
+	if r.out != nil {
 		if !cfg.noTurns {
 			for _, t := range r.extra {
 				if err := statefile.Append(e.StateDir(), statefile.TurnsName, statefile.MaxTurnsSize, t); err != nil {
@@ -361,7 +379,7 @@ func parseFlags(event string, args []string, e *env.Env) (config, bool) {
 		fs.StringVar(&cfg.vec.url, "embed-url", e.Getenv("MEM_EMBED_URL"), "embedding server base URL; only connected to once to wake it (env MEM_EMBED_URL)")
 		fs.StringVar(&cfg.vec.rerank.url, "rerank-url", e.Getenv("MEM_RERANK_URL"), "reranker base URL; only connected to once to wake it (env MEM_RERANK_URL)")
 		fs.BoolVar(&cfg.noTurns, "no-turns-log", false, "append nothing to $XDG_STATE_HOME/agent-memory/turns.jsonl")
-	case UserPromptSubmit:
+	case UserPromptSubmit, PreInvocation:
 		addRecallFlags(fs, &cfg, "max-chars")
 		fs.IntVar(&cfg.short, "short", 40, "prompts shorter than this many chars get the tail of the last assistant message")
 		fs.IntVar(&cfg.tail, "tail", 600, "chars taken from the end of the last assistant message")
@@ -411,7 +429,7 @@ func parseFlags(event string, args []string, e *env.Env) (config, bool) {
 		}
 		cfg.vec = vectorConfig{off: err, settings: recall.VectorSettings{PointerTake: cfg.vec.settings.PointerTake}}
 	}
-	if event == UserPromptSubmit || event == PreToolUse || event == ToolFailure {
+	if event == UserPromptSubmit || event == PreInvocation || event == PreToolUse || event == ToolFailure {
 		cfg.vec.rerank.finish()
 	}
 	e.DBFlag = *db
@@ -422,7 +440,15 @@ func handle(ctx context.Context, event string, cfg config, e env.Env, seenIn *at
 	if err := ctx.Err(); err != nil {
 		return result{err: err}
 	}
-	in, err := readInput(e.Stdin)
+	var (
+		in  Input
+		err error
+	)
+	if cfg.isAntigravity() {
+		in, err = readAntigravityInput(e.Stdin)
+	} else {
+		in, err = readInput(e.Stdin)
+	}
 	if err != nil {
 		return result{err: fmt.Errorf("hook input: %w", err)}
 	}
@@ -436,6 +462,8 @@ func handle(ctx context.Context, event string, cfg config, e env.Env, seenIn *at
 		r = sessionStart(ctx, cfg, e, in)
 	case UserPromptSubmit:
 		r = userPromptSubmit(ctx, cfg, e, in)
+	case PreInvocation:
+		r = preInvocation(ctx, cfg, e, in)
 	case SubagentStart:
 		r = subagentStart(ctx, cfg, e, in)
 	case ToolFailure:

@@ -31,4 +31,16 @@ _final: prev: {
             --run 'if [ "''${TERM_PROGRAM-}" = herdr ]; then export TERM_PROGRAM=kitty; fi'
         '';
       });
+  antigravity-cli = (llm-agents prev).antigravity-cli.overrideAttrs (old: {
+    nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ prev.python3 ];
+    postInstall = (old.postInstall or "") + ''
+      ${prev.python3}/bin/python3 ${./antigravity-gates.py} agy $out/bin/agy
+    '';
+  });
+  antigravity-hub = (llm-agents prev).antigravity-hub.overrideAttrs (old: {
+    nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ prev.python3 ];
+    postInstall = (old.postInstall or "") + ''
+      ${prev.python3}/bin/python3 ${./antigravity-gates.py} hub $out/share/antigravity/resources/bin/language_server
+    '';
+  });
 }

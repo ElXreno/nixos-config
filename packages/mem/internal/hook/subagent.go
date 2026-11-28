@@ -91,6 +91,9 @@ func preToolUse(ctx context.Context, cfg config, e env.Env, in Input) result {
 	if cfg.agentRecall && r.err == nil && (r.out == nil || r.out.PermissionDecision == "") {
 		agentRecall(ctx, cfg, e, in, &r)
 	}
+	if cfg.isAntigravity() && r.err == nil {
+		queueAntigravityTriggers(e, in, &r)
+	}
 	return r
 }
 

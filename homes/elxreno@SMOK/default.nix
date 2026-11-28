@@ -1,8 +1,6 @@
 { namespace, pkgs, ... }:
 {
   home.packages = with pkgs; [
-    antigravity-cli
-    antigravity-hub
     qbittorrent
 
     # Games
@@ -49,6 +47,7 @@
 
   ${namespace} = {
     programs = {
+      antigravity.enable = true;
       memory = {
         enable = true;
         disableBuiltin = true;

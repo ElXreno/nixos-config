@@ -52,6 +52,7 @@ let
           type = types.enum [
             "claude-code"
             "pi"
+            "antigravity"
           ];
           default = name;
           description = "Codec this instance speaks.";

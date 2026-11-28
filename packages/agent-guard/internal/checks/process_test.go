@@ -14,16 +14,16 @@ var aiTypography = []string{"—", "–", "…"}
 
 func TestHarnessAdvice(t *testing.T) {
 	cases := []struct {
-		check, command, claude, pi string
+		check, command, claude, pi, antigravity string
 	}{
-		{"background", "server &", "run_in_background", "process tool"},
-		{"background", "nohup server", "run_in_background", "process tool"},
-		{"background", "setsid server", "run_in_background", "process tool"},
-		{"pkill", "pkill -f server", "TaskStop", "process tool"},
-		{"shell-tool", "cat notes.txt", "Edit refuses", "read tool"},
+		{"background", "server &", "run_in_background", "process tool", "run_command"},
+		{"background", "nohup server", "run_in_background", "process tool", "IsDaemon"},
+		{"background", "setsid server", "run_in_background", "process tool", "IsDaemon"},
+		{"pkill", "pkill -f server", "TaskStop", "process tool", "manage_task"},
+		{"shell-tool", "cat notes.txt", "Edit refuses", "read tool", "read_file"},
 	}
 	for _, spec := range harness.All() {
-		if spec.ID != harness.ClaudeCode && spec.ID != harness.Pi {
+		if spec.ID != harness.ClaudeCode && spec.ID != harness.Pi && spec.ID != harness.Antigravity {
 			t.Fatalf("harness %s has no expectation in this test", spec.ID)
 		}
 		cfg := &Settings{Spec: spec}
@@ -35,8 +35,11 @@ func TestHarnessAdvice(t *testing.T) {
 			}
 			msg := got[0].Message
 			expect := c.pi
-			if spec.ID == harness.ClaudeCode {
+			switch spec.ID {
+			case harness.ClaudeCode:
 				expect = c.claude
+			case harness.Antigravity:
+				expect = c.antigravity
 			}
 			if !strings.Contains(msg, expect) {
 				t.Errorf("%s %q: message %q lacks %q", spec.ID, c.command, msg, expect)

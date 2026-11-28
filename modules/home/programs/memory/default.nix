@@ -22,6 +22,7 @@ let
     ;
   cfg = config.${namespace}.programs.memory;
   cc = config.programs.claude-code;
+  agy = config.${namespace}.programs.antigravity;
   home = config.home.homeDirectory;
   embedOn = cfg.embed.url != null;
 
@@ -110,6 +111,52 @@ let
   '';
 
   coreImport = "@~/.claude/memory-core.md";
+
+  antigravityArgs = [
+    "--harness"
+    "antigravity"
+  ];
+
+  antigravityPlugin = pkgs.linkFarm "antigravity-plugin-mem" [
+    {
+      name = "plugin.json";
+      path = pkgs.writeText "plugin.json" (
+        builtins.toJSON {
+          name = "mem";
+          displayName = "Agent Memory";
+          version = "0.1.0";
+          description = "Local persistent memory store (mem) hooks and rules.";
+        }
+      );
+    }
+    {
+      name = "hooks.json";
+      path = pkgs.writeText "hooks.json" (
+        builtins.toJSON {
+          mem = {
+            SessionStart = [
+              (hook "session-start" (antigravityArgs ++ [ "--no-usage" ]) 5)
+            ];
+            PreInvocation = [
+              (hook "pre-invocation" (antigravityArgs ++ promptArgs) (if embedOn then 12 else 5))
+            ];
+            PreToolUse = [
+              {
+                matcher = "*";
+                hooks = [
+                  (hook "pre-tool-use" antigravityArgs 5)
+                ];
+              }
+            ];
+          };
+        }
+      );
+    }
+    {
+      name = "rules/AGENTS.md";
+      path = pkgs.writeText "AGENTS.md" (memorySection + "\n@[Core memory](~/.claude/memory-core.md)\n");
+    }
+  ];
 in
 {
   options.${namespace}.programs.memory = {
@@ -335,6 +382,15 @@ in
           ];
         };
       };
+    })
+
+    (mkIf agy.enable {
+      ${namespace}.programs.agent-guard.harnesses.antigravity.agentStores = [
+        "${config.xdg.dataHome}/agent-memory"
+        "${config.xdg.stateHome}/agent-memory/agents"
+      ];
+
+      home.file.".gemini/config/plugins/mem".source = antigravityPlugin;
     })
   ]);
 }

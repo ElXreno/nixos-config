@@ -10,8 +10,9 @@ import (
 type ID string
 
 const (
-	ClaudeCode ID = "claude-code"
-	Pi         ID = "pi"
+	ClaudeCode  ID = "claude-code"
+	Pi          ID = "pi"
+	Antigravity ID = "antigravity"
 )
 
 type Vocabulary struct {
@@ -60,6 +61,20 @@ var specs = []Spec{
 			EditTool:    "edit",
 		},
 		SessionTag: tail4,
+		TaskDir:    func() string { return "" },
+	},
+	{
+		ID:    Antigravity,
+		Label: "Antigravity",
+		Vocab: Vocabulary{
+			Background:  "Set WaitMsBeforeAsync to a short value or IsDaemon: true on run_command instead: the harness tracks the background task across turns, wakes you when it exits, and manage_task retrieves its status and output, so you never need to sleep and poll for it.",
+			Detach:      "Set IsDaemon: true on run_command instead: the harness keeps the background task alive across turns and manage_task inspects or stops it.",
+			StopTracked: "If the target is a background task you started through run_command, stop it with manage_task (Action \"kill\") and its TaskId.",
+			ReadFile:    "should be opened with read_file: it pages large files with StartLine and EndLine, and its line numbers anchor citations.",
+			WriteTool:   "write_file",
+			EditTool:    "edit_file",
+		},
+		SessionTag: head4,
 		TaskDir:    func() string { return "" },
 	},
 }

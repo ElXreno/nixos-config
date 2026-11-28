@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
 	"time"
 
+	"agent-guard/internal/antigravity"
 	"agent-guard/internal/call"
 	"agent-guard/internal/claudecode"
 	"agent-guard/internal/config"
@@ -151,8 +153,9 @@ type codec struct {
 }
 
 var codecs = map[harness.ID]codec{
-	harness.ClaudeCode: {(*run).claudeCode, func(*config.Config) transcript.Source { return claudecode.Source{} }},
-	harness.Pi:         {(*run).piCodec, func(cfg *config.Config) transcript.Source { return pi.Source{Home: cfg.Home} }},
+	harness.ClaudeCode:  {(*run).claudeCode, func(*config.Config) transcript.Source { return claudecode.Source{} }},
+	harness.Pi:          {(*run).piCodec, func(cfg *config.Config) transcript.Source { return pi.Source{Home: cfg.Home} }},
+	harness.Antigravity: {(*run).antigravityCodec, func(*config.Config) transcript.Source { return antigravity.Source{} }},
 }
 
 func (r *run) codec() (*config.Config, codec, error) {
@@ -397,6 +400,78 @@ func (r *run) piCodec(cfg *config.Config) int {
 		e.Record(c, journal.PermissionRequest, guard.Decision{Outcome: verdict.Dialog})
 	}
 	return pi.Write(r.env.Stdout, out)
+}
+
+func (r *run) antigravityNotesDir(cfg *config.Config) string {
+	if cfg.Journal == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(cfg.Journal), "antigravity-notes")
+}
+
+func (r *run) antigravityCodec(cfg *config.Config) int {
+	e := r.hookEngine(cfg)
+	in, err := antigravity.Read(r.env.Stdin)
+	if err != nil {
+		r.failed(e, call.Call{Harness: cfg.Spec.ID}, "hook", err)
+		return antigravity.Write(r.env.Stdout, antigravity.Allow)
+	}
+	notesDir := r.antigravityNotesDir(cfg)
+	now := r.env.Now()
+	switch in.HookEventName {
+	case "PreInvocation":
+		c := in.Envelope()
+		c.Harness = cfg.Spec.ID
+		d := observe(e, c, journal.UserPrompt)
+		notes := antigravity.DrainNotes(notesDir, c.Session, now)
+		if ctx := d.Context(); ctx != "" {
+			notes = append(notes, ctx)
+		}
+		return antigravity.Write(r.env.Stdout, antigravity.EncodePreInvocation(notes...))
+	case "PostToolUse":
+		c := in.Envelope()
+		c.Harness = cfg.Spec.ID
+		d := observe(e, c, journal.PostTool)
+		if ctx := d.Context(); ctx != "" {
+			antigravity.QueueNote(notesDir, c.Session, ctx, now)
+		}
+		return antigravity.Write(r.env.Stdout, antigravity.Empty)
+	case "PreToolUse":
+	default:
+		c := in.Envelope()
+		c.Harness = cfg.Spec.ID
+		r.failed(e, c, "hook", fmt.Errorf("unsupported hookEventName %q", in.HookEventName))
+		return antigravity.Write(r.env.Stdout, antigravity.Empty)
+	}
+	c, err := antigravity.Decode(in)
+	c.Harness = cfg.Spec.ID
+	if err != nil {
+		r.failed(e, c, "hook", err)
+		return antigravity.Write(r.env.Stdout, antigravity.Allow)
+	}
+	label := journal.PreEdit
+	switch c.Kind {
+	case call.Shell:
+		if c.Command == "" {
+			return antigravity.Write(r.env.Stdout, antigravity.Allow)
+		}
+		label = journal.PreBash
+	case call.Edit, call.Write:
+	default:
+		if len(cfg.AgentStores) == 0 || c.Change.Path == "" {
+			return antigravity.Write(r.env.Stdout, antigravity.Allow)
+		}
+	}
+	d := e.PreTool(c)
+	e.Record(c, label, d)
+	if d.Outcome == verdict.Ask.Outcome() {
+		e.Record(c, journal.PermissionRequest, guard.Decision{Outcome: verdict.Dialog})
+	}
+	out, note := antigravity.EncodePreTool(d)
+	if note != "" {
+		antigravity.QueueNote(notesDir, c.Session, note, now)
+	}
+	return antigravity.Write(r.env.Stdout, out)
 }
 
 func (r *run) powerCommand(args []string) (int, error) {

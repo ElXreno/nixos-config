@@ -243,6 +243,9 @@ type transcriptLine struct {
 }
 
 func assistantText(raw []byte) string {
+	if s := antigravityAssistantText(raw); s != "" {
+		return s
+	}
 	if !bytes.Contains(raw, []byte(`"assistant"`)) {
 		return ""
 	}
