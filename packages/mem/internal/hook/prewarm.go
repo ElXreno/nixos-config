@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	prewarmDial    = 100 * time.Millisecond
+	prewarmDial    = 300 * time.Millisecond
 	prewarmOK      = "ok"
 	prewarmSkipped = "skip"
 	prewarmError   = "error"
@@ -60,19 +60,28 @@ func prewarm(ctx context.Context, rawURL string) string {
 	if rawURL == "" {
 		return ""
 	}
-	addr, ok := prewarmAddr(vec.Pick(ctx, rawURL))
-	if !ok {
+	urls := vec.Split(rawURL)
+	if len(urls) == 0 {
 		return prewarmSkipped
 	}
 	d := net.Dialer{Timeout: prewarmDial, ControlContext: prewarmControl}
-	c, err := d.DialContext(ctx, "tcp", addr)
-	if err != nil {
+	last := prewarmSkipped
+	for _, u := range urls {
+		addr, ok := prewarmAddr(u)
+		if !ok {
+			continue
+		}
+		c, err := d.DialContext(ctx, "tcp", addr)
+		if err == nil {
+			_ = c.Close()
+			return prewarmOK
+		}
 		switch o := vec.Classify(err); o {
 		case vec.FailTimeout, vec.FailDown:
-			return o
+			last = o
+		default:
+			last = prewarmError
 		}
-		return prewarmError
 	}
-	_ = c.Close()
-	return prewarmOK
+	return last
 }

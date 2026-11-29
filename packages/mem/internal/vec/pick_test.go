@@ -1,9 +1,11 @@
 package vec
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -58,11 +60,20 @@ func TestPick(t *testing.T) {
 
 func TestPickDialLimit(t *testing.T) {
 	up := listen(t)
+	old := pickControl
+	pickControl = func(ctx context.Context, _, addr string, _ syscall.RawConn) error {
+		if addr == "192.0.2.1:8080" {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	}
+	t.Cleanup(func() { pickControl = old })
 	start := time.Now()
 	if got := Pick(t.Context(), "http://192.0.2.1:8080,"+up); got != up {
 		t.Fatalf("Pick = %q, want %q", got, up)
 	}
-	if d := time.Since(start); d > pickDial+200*time.Millisecond {
+	if d := time.Since(start); d < pickDial/2 || d > pickDial+200*time.Millisecond {
 		t.Errorf("took %v, the dial limit is %v", d, pickDial)
 	}
 }

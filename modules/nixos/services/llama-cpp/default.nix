@@ -32,7 +32,7 @@ let
         (escapeShellArgs i.extraArgs)
       ];
       healthCheck = ''${pkgs.curl}/bin/curl -sf -m 2 "http://127.0.0.1:${toString i.backendPort}/health" >/dev/null 2>&1'';
-      interval = "0.5";
+      interval = "0.1";
     };
 
   instanceOpts = types.submodule {

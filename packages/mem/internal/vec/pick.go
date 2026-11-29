@@ -7,10 +7,13 @@ import (
 	"net"
 	"net/url"
 	"strings"
+	"syscall"
 	"time"
 )
 
-const pickDial = 150 * time.Millisecond
+const pickDial = 400 * time.Millisecond
+
+var pickControl func(ctx context.Context, network, address string, c syscall.RawConn) error
 
 func Split(raw string) []string {
 	var out []string
@@ -75,7 +78,7 @@ func Pick(ctx context.Context, raw string) string {
 	case 1:
 		return urls[0]
 	}
-	d := net.Dialer{Timeout: pickDial}
+	d := net.Dialer{Timeout: pickDial, ControlContext: pickControl}
 	for _, u := range urls[:len(urls)-1] {
 		addr, ok := hostPort(u)
 		if !ok {

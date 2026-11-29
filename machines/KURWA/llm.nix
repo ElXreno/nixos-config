@@ -20,6 +20,8 @@ in
         "--embedding"
         "--pooling"
         "last"
+        "--device"
+        "CUDA0"
         "-ngl"
         "99"
         "-np"
@@ -39,6 +41,8 @@ in
       idleTimeout = "30min";
       extraArgs = [
         "--reranking"
+        "--device"
+        "CUDA0"
         "-ngl"
         "99"
         "-np"

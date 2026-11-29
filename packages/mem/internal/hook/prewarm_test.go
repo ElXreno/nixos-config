@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-const dialSlack = 400 * time.Millisecond
+const dialSlack = prewarmDial + 300*time.Millisecond
 
 func TestPrewarmAddr(t *testing.T) {
 	cases := []struct {
@@ -231,5 +231,59 @@ func TestSessionStartSurvivesABlackholedEmbedder(t *testing.T) {
 		has: []string{"smok-apex-d2"}, log: []string{"inject", "prewarm=timeout"}})
 	if d := time.Since(start); d > 800*time.Millisecond {
 		t.Errorf("took %v", d)
+	}
+}
+
+func TestPrewarmMultiURLSingleDial(t *testing.T) {
+	ln1, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln1.Close() }()
+	ln2, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln2.Close() }()
+	c1 := make(chan struct{}, 4)
+	c2 := make(chan struct{}, 4)
+	acceptAll := func(ln net.Listener, ch chan struct{}) {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			ch <- struct{}{}
+			_ = c.Close()
+		}
+	}
+	go acceptAll(ln1, c1)
+	go acceptAll(ln2, c2)
+
+	u1, u2 := "http://"+ln1.Addr().String(), "http://"+ln2.Addr().String()
+	if out := prewarm(t.Context(), u1+","+u2); out != prewarmOK {
+		t.Fatalf("outcome %q, want ok", out)
+	}
+	select {
+	case <-c1:
+	case <-time.After(time.Second):
+		t.Fatal("first listener saw no connection")
+	}
+	select {
+	case <-c1:
+		t.Fatal("first listener dialed twice")
+	case <-c2:
+		t.Fatal("fallback listener dialed while first was up")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	_ = ln1.Close()
+	if out := prewarm(t.Context(), u1+","+u2); out != prewarmOK {
+		t.Fatalf("fallback outcome %q, want ok", out)
+	}
+	select {
+	case <-c2:
+	case <-time.After(time.Second):
+		t.Fatal("fallback listener saw no connection")
 	}
 }

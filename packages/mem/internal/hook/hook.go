@@ -55,7 +55,7 @@ const usage = `usage: mem hook <event> [flags]
 events (Claude Code or Antigravity command hooks, hook JSON on stdin, hook JSON on stdout; pass --harness antigravity for Antigravity JSON):
   session-start        expire state records, emit the usage header, core records of the cwd project and the host and a topic map
                        of title keywords (--map-chars N, --map-keywords N, --no-usage); with --embed-url or MEM_EMBED_URL set it opens and closes a TCP connection to the
-                       embedder (100 ms limit) so a socket-activated backend starts early, likewise the reranker with --rerank-url or MEM_RERANK_URL
+                       embedder (300 ms limit) so a socket-activated backend starts early, likewise the reranker with --rerank-url or MEM_RERANK_URL
   user-prompt-submit   emit records related to the prompt; --vec-pool reg|fused-reg|all|fused-all with --embed-url and --embed-model
                        adds a query embedding (limit --embed-timeout), any embedder failure falls back to the lexical path
                        --reg-pointer-cos / --log-pointer-cos add a second tier: records below the gate but at or above that cosine
