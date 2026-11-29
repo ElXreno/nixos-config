@@ -19,6 +19,9 @@ in
 
     programs.ssh.settings."*".AddKeysToAgent = "yes";
 
-    home.sessionVariables.SSH_ASKPASS = getExe pkgs.kdePackages.ksshaskpass;
+    home.sessionVariables = {
+      SSH_ASKPASS = getExe pkgs.kdePackages.ksshaskpass;
+      SSH_ASKPASS_REQUIRE = "prefer";
+    };
   };
 }
