@@ -240,7 +240,6 @@ in
           qbittorrent-torrenting = config.nixflix.torrentClients.qbittorrent.torrentingPort;
         };
         system.networking.routes.confine.qbittorrent = tunnel;
-        tailscale.serveNode."tcp:8920".backend = "http://localhost:${toString ports.jellyfin}";
         tailscale.serve = {
           "svc:radarr" = serve "Radarr movie manager" ports.radarr;
           "svc:sonarr" = serve "Sonarr TV show manager" ports.sonarr;
@@ -343,6 +342,7 @@ in
         jellyfin = {
           enable = true;
           apiKey._secret = vars.nixflix-jellyfin.files."api-key".path;
+          network.localNetworkAddresses = [ "0.0.0.0" ];
           users.admin = {
             policy.isAdministrator = true;
             password._secret = vars.nixflix-jellyfin.files."admin-password".path;
