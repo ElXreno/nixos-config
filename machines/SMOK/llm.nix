@@ -214,6 +214,11 @@ in
               STRATA_PASSV_AHEAD = "1";
               STRATA_PASSV_CONC = "2";
               STRATA_ENG_ASYNC = "1";
+              STRATA_SERVE_KEEP_TIGHT = "1";
+              STRATA_CHUNK_CPU = "1";
+              STRATA_CHUNK_CPU_FRAC = "0.70";
+              STRATA_CHUNK_CPU_MAXTOK = "16";
+              STRATA_CHUNK_CPU_MAXN = "3500";
               STRATA_SERVE_REGROW_FREE_GIB = "0.3";
               STRATA_PREFIX_CACHE_SAVE_GAP = "16384";
             };

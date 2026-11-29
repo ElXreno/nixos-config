@@ -19,8 +19,8 @@ let
   src = fetchFromGitHub {
     owner = "ElXreno";
     repo = "Xolotl";
-    rev = "226b6c82a08765b9016e0b57de4f7c5537ae8fab";
-    hash = "sha256-wgleCWCcx19J6yUH52m2lUPUaA7ix8ASjMfMKGxrPKE=";
+    rev = "30c9bfcad9f69cdd7d081fc89485cb61d2ce6787";
+    hash = "sha256-nVBbkKUCxQQAnvzTJXHbGj611rlHu0PM9qMBfocLFp0=";
   };
 
   llamaCpp = applyPatches {
@@ -54,7 +54,7 @@ let
 in
 (ccacheTools.wrapStdenv cudaPackages.backendStdenv).mkDerivation {
   pname = "xolotl";
-  version = "0-unstable-2026-11-29";
+  version = "0-unstable-2026-11-30";
 
   inherit src;
 
