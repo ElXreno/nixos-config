@@ -239,6 +239,43 @@ func TestPointerBudget(t *testing.T) {
 	}
 }
 
+func TestPointerReserveWhenStrongIsCut(t *testing.T) {
+	sb := newSandbox(t)
+	sb.seed(t)
+	sb.seedWith(t, []store.Record{
+		{Key: "long-strong-1", Kind: store.Fact, Scopes: []string{"global"}, Title: "Long strong one",
+			Body: "marker-long-1 " + strings.Repeat("alpha filler sentence for budget testing. ", 90)},
+		{Key: "long-strong-2", Kind: store.Fact, Scopes: []string{"global"}, Title: "Long strong two",
+			Body: "marker-long-2 " + strings.Repeat("beta filler sentence for budget testing. ", 90)},
+	})
+	emb := pinEmbedder{cos: map[string]float32{
+		"marker-long-1":             0.85,
+		"marker-long-2":             0.80,
+		"grows to half of RAM":      justBelow(strongCos),
+		"installed by home-manager": pointerCos,
+	}}
+	sb.indexPinned(t, emb)
+	useEmbedder(t, emb)
+
+	got := sb.prompt(t, "res1", tierFlags("--max-chars", "2500")...)
+	if n := utf8.RuneCountInString(got); n > 2500 {
+		t.Fatalf("packed %d chars over 2500", n)
+	}
+	for _, want := range []string{"`long-strong-1`", "`long-strong-2`", recall.PointerHeader, zfsLine, settingsLine} {
+		if !strings.Contains(got, want) {
+			t.Errorf("reserved output lacks %q:\n%s", want, got)
+		}
+	}
+
+	tight := sb.prompt(t, "res2", tierFlags("--max-chars", "750")...)
+	if n := utf8.RuneCountInString(tight); n > 750 {
+		t.Fatalf("tight packed %d chars over 750", n)
+	}
+	if !strings.Contains(tight, "`long-strong-1`") || !strings.Contains(tight, "`long-strong-2`") {
+		t.Errorf("tight budget dropped a strong record for a pointer:\n%s", tight)
+	}
+}
+
 func TestPointerDedupAcrossPromptsAndReset(t *testing.T) {
 	sb := tierSandbox(t)
 	first := sb.prompt(t, "d1", tierFlags()...)

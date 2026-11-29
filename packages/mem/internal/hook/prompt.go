@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"mem/internal/env"
@@ -20,6 +21,7 @@ import (
 	"mem/internal/session"
 	"mem/internal/statefile"
 	"mem/internal/store"
+	"mem/internal/text"
 )
 
 const (
@@ -67,6 +69,91 @@ func tailRunes(s string, n int) string {
 	return string(r[len(r)-n:])
 }
 
+var (
+	imagePlaceholder = regexp.MustCompile(`(?i)\[image\s*#?\d*\]`)
+	backtickSpan     = regexp.MustCompile("`([^`]+)`")
+	casualLatin      = map[string]bool{
+		"ok": true, "okay": true, "yes": true, "yep": true, "yeah": true,
+		"no": true, "nope": true, "pls": true, "plz": true, "thx": true,
+		"ty": true, "lol": true, "omg": true, "btw": true, "imo": true,
+		"idk": true, "mb": true, "gg": true, "wip": true,
+	}
+)
+
+func isEdgePunct(r rune) bool {
+	return !unicode.IsLetter(r) && !unicode.IsNumber(r)
+}
+
+func isTechnicalToken(chunk string) bool {
+	lower := false
+	for _, r := range chunk {
+		if unicode.IsDigit(r) || strings.ContainsRune("_.:/-#@", r) || lower && unicode.IsUpper(r) {
+			return true
+		}
+		lower = unicode.IsLower(r)
+	}
+	return false
+}
+
+func isASCIIWord(tok string) bool {
+	if len(tok) < 2 {
+		return false
+	}
+	for i := 0; i < len(tok); i++ {
+		b := tok[i]
+		if !((b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')) {
+			return false
+		}
+	}
+	return true
+}
+
+func hasCyrillic(s string) bool {
+	for _, r := range s {
+		if unicode.Is(unicode.Cyrillic, r) {
+			return true
+		}
+	}
+	return false
+}
+
+func promptHasNewTopic(prompt, tail string) bool {
+	cleaned := strings.TrimSpace(imagePlaceholder.ReplaceAllString(prompt, " "))
+	if cleaned == "" {
+		return false
+	}
+	tailTerms := text.NewSet(tail)
+	for _, m := range backtickSpan.FindAllStringSubmatch(cleaned, -1) {
+		for _, term := range text.Terms(m[1]) {
+			if _, seen := tailTerms[term]; !seen {
+				return true
+			}
+		}
+	}
+	for _, f := range strings.Fields(cleaned) {
+		chunk := strings.TrimFunc(f, isEdgePunct)
+		if !isTechnicalToken(chunk) {
+			continue
+		}
+		for _, term := range text.Terms(chunk) {
+			if _, seen := tailTerms[term]; !seen {
+				return true
+			}
+		}
+	}
+	if hasCyrillic(cleaned) {
+		for _, tok := range text.Tokens(cleaned) {
+			if !isASCIIWord(tok) || text.IsStopword(tok) || casualLatin[tok] {
+				continue
+			}
+			if _, seen := tailTerms[text.Stem(tok)]; !seen {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func userPromptSubmit(ctx context.Context, cfg config, e env.Env, in Input) result {
 	var r result
 	now := e.Now()
@@ -92,8 +179,12 @@ func userPromptSubmit(ctx context.Context, cfg config, e env.Env, in Input) resu
 	query := clip(prompt, maxQueryRunes)
 	if utf8.RuneCountInString(prompt) < cfg.short && in.TranscriptPath != "" {
 		if tail := lastAssistantTail(in.TranscriptPath, cfg.tail); tail != "" {
-			query += "\n" + tail
-			r.note("query +%d chars of the last answer", utf8.RuneCountInString(tail))
+			if promptHasNewTopic(prompt, tail) {
+				r.note("short prompt keeps own topic")
+			} else {
+				query += "\n" + tail
+				r.note("query +%d chars of the last answer", utf8.RuneCountInString(tail))
+			}
 		}
 	}
 	var emb *pendingEmbed
@@ -193,10 +284,10 @@ func pickRecords(ctx context.Context, cfg config, e env.Env, s *store.Store, que
 			return vi, nil
 		}
 	}
-	return lexicalExpired(ctx, cfg, s, query, loc, exclude, pointerSeen, inj), nil
+	return lexicalExpired(ctx, cfg, s, query, loc, exclude, pointerSeen, lexInj.Picks, inj), nil
 }
 
-func lexicalExpired(ctx context.Context, cfg config, s *store.Store, query string, loc store.Here, exclude []string, pointerSeen map[string]bool, inj chosen) chosen {
+func lexicalExpired(ctx context.Context, cfg config, s *store.Store, query string, loc store.Here, exclude []string, pointerSeen map[string]bool, lexPicks []recall.Candidate, inj chosen) chosen {
 	if cfg.vec.settings.PointerTake <= 0 {
 		return inj
 	}
@@ -215,13 +306,16 @@ func lexicalExpired(ctx context.Context, cfg config, s *store.Store, query strin
 	if len(recs) == 0 {
 		return inj
 	}
-	room := cfg.recall.MaxChars - utf8.RuneCountInString(inj.Text)
-	if inj.Text != "" {
-		room--
+	var strongRecs []store.Record
+	for _, p := range lexPicks {
+		strongRecs = append(strongRecs, p.Hit.Record)
 	}
-	packed := recall.PackPointers(recs, room)
+	strong, packed := packWithPointerReserve(recall.PromptHeader, strongRecs, recs, query, cfg.recall.MaxChars)
 	if packed.Text == "" {
 		return inj
+	}
+	if len(strongRecs) > 0 {
+		inj.Packed = strong
 	}
 	inj.Text = strings.Join(nonEmpty(inj.Text, packed.Text), "\n")
 	inj.pointers = packed.Keys

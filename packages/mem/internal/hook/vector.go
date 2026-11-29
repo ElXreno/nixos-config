@@ -367,11 +367,8 @@ func vectorInject(ctx context.Context, cfg config, e env.Env, s *store.Store, qu
 	if unembedded > 0 {
 		r.note("lexical gate for %d records without a vector", unembedded)
 	}
-	var strong recall.Packed
-	if len(recs) > 0 {
-		strong = recall.Pack(recall.PromptHeader, recs, query, cfg.recall.MaxChars)
-	}
 	ptrs, ptrLabels := pointerRecords(ctx, s, tr, recs, pointerSeen)
+	strong, packedPtrs := packWithPointerReserve(recall.PromptHeader, recs, ptrs, query, cfg.recall.MaxChars)
 	out := chosen{Packed: strong, labels: labels, n: len(recs), cos: cos, pointerCos: map[string]float64{}, rerank: tr.rerank}
 	for _, h := range built {
 		out.pointerCos[h.Key] = h.Cos
@@ -385,22 +382,58 @@ func vectorInject(ctx context.Context, cfg config, e env.Env, s *store.Store, qu
 		}
 	}
 	if len(ptrs) > 0 {
-		room := cfg.recall.MaxChars - utf8.RuneCountInString(strong.Text)
-		if strong.Text != "" {
-			room--
+		if len(packedPtrs.Dropped) > 0 {
+			r.note("pointers over %d chars, left out %s", cfg.recall.MaxChars, strings.Join(packedPtrs.Dropped, ","))
 		}
-		packed := recall.PackPointers(ptrs, room)
-		if len(packed.Dropped) > 0 {
-			r.note("pointers over %d chars, left out %s", cfg.recall.MaxChars, strings.Join(packed.Dropped, ","))
-		}
-		if packed.Text != "" {
-			out.Text = strings.Join(nonEmpty(strong.Text, packed.Text), "\n")
-			out.pointers = packed.Keys
-			out.pointerLabels = ptrLabels[:len(packed.Keys)]
-			out.n += len(packed.Keys)
+		if packedPtrs.Text != "" {
+			out.Text = strings.Join(nonEmpty(strong.Text, packedPtrs.Text), "\n")
+			out.pointers = packedPtrs.Keys
+			out.pointerLabels = ptrLabels[:len(packedPtrs.Keys)]
+			out.n += len(packedPtrs.Keys)
 		}
 	}
 	return out, true
+}
+
+const maxPointerReserve = 750
+
+func packWithPointerReserve(header string, recs, ptrs []store.Record, query string, budget int) (recall.Packed, recall.Packed) {
+	var strong recall.Packed
+	if len(recs) > 0 {
+		strong = recall.Pack(header, recs, query, budget)
+	}
+	if len(ptrs) == 0 {
+		return strong, recall.Packed{}
+	}
+	room := budget - utf8.RuneCountInString(strong.Text)
+	if strong.Text != "" {
+		room--
+	}
+	packed := recall.PackPointers(ptrs, room)
+	if strong.Text == "" || len(packed.Dropped) == 0 || (len(strong.Cut) == 0 && len(strong.Dropped) == 0) {
+		return strong, packed
+	}
+	reserve := min(budget/3, maxPointerReserve)
+	want := recall.PackPointers(ptrs, reserve)
+	for k := len(want.Keys); k > len(packed.Keys); k-- {
+		cand := recall.PackPointers(ptrs[:k], reserve)
+		if len(cand.Keys) < k {
+			continue
+		}
+		strongBudget := budget - utf8.RuneCountInString(cand.Text) - 1
+		if strongBudget <= 0 {
+			continue
+		}
+		shrunk := recall.Pack(header, recs[:len(strong.Keys)], query, strongBudget)
+		if len(shrunk.Keys) != len(strong.Keys) {
+			continue
+		}
+		finalRoom := budget - utf8.RuneCountInString(shrunk.Text) - 1
+		finalPtrs := recall.PackPointers(ptrs, finalRoom)
+		shrunk.Dropped = strong.Dropped
+		return shrunk, finalPtrs
+	}
+	return strong, packed
 }
 
 func nonEmpty(parts ...string) []string {

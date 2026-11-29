@@ -321,3 +321,59 @@ func TestTriggerFlagIsChecked(t *testing.T) {
 		t.Errorf("exit %d stdout %q log %q", code, out, sb.lastLog(t))
 	}
 }
+
+func TestTriggerPriorityAndOverflowPointers(t *testing.T) {
+	sb := newSandbox(t)
+	sb.host = "SMOK"
+	sb.seed(t)
+	longBody := func(tag string) string {
+		return tag + " " + strings.Repeat("details about this trigger rule and workflow. ", 25)
+	}
+	sb.seedWith(t, []store.Record{
+		{Key: "a-kurwa-fact", Kind: store.Fact, Scopes: []string{"host:kurwa", "project:nixos-config"},
+			Title: "KURWA fact", Body: longBody("kf"), Triggers: trig("Bash", `ztestcmd`)},
+		{Key: "b-kurwa-rule", Kind: store.Rule, Scopes: []string{"host:kurwa", "project:nixos-config"},
+			Title: "KURWA rule", Body: longBody("kr"), Triggers: trig("Bash", `ztestcmd`)},
+		{Key: "c-smok-fact", Kind: store.Fact, Scopes: []string{"host:smok", "project:nixos-config"},
+			Title: "SMOK fact", Body: longBody("sf"), Triggers: trig("Bash", `ztestcmd`)},
+		{Key: "z-smok-rule", Kind: store.Rule, Scopes: []string{"host:smok", "project:nixos-config"},
+			Title: "SMOK rule", Body: longBody("sr"), Triggers: trig("Bash", `ztestcmd`)},
+	})
+
+	got := sb.context(t, toolInput(t, sb, "prio1", "", "ztestcmd --local"), PreToolUse, "--max-chars", "5000")
+	order := []string{"`z-smok-rule`", "`c-smok-fact`", "`b-kurwa-rule`", "`a-kurwa-fact`"}
+	prev := -1
+	for _, k := range order {
+		idx := strings.Index(got, k)
+		if idx < 0 || idx <= prev {
+			t.Fatalf("local command priority wrong for %s (idx=%d prev=%d):\n%s", k, idx, prev, got)
+		}
+		prev = idx
+	}
+
+	gotRemote := sb.context(t, toolInput(t, sb, "prio2", "", "ssh root@kurwa ztestcmd"), PreToolUse, "--max-chars", "5000")
+	if strings.Index(gotRemote, "`b-kurwa-rule`") > strings.Index(gotRemote, "`c-smok-fact`") {
+		t.Errorf("command mentioning kurwa should rank kurwa rule ahead of smok fact:\n%s", gotRemote)
+	}
+
+	overflow := sb.context(t, toolInput(t, sb, "ov1", "", "ztestcmd --tight"), PreToolUse, "--max-chars", "1200")
+	if n := len([]rune(overflow)); n > 1200 {
+		t.Errorf("overflow output %d chars over 1200", n)
+	}
+	if !strings.Contains(overflow, "`z-smok-rule`") || !strings.Contains(overflow, "`c-smok-fact`") || !strings.Contains(overflow, "`b-kurwa-rule`") {
+		t.Errorf("overflow lost a full trigger:\n%s", overflow)
+	}
+	if !strings.Contains(overflow, triggerOverflowHeader) || !strings.Contains(overflow, "`a-kurwa-fact`") {
+		t.Errorf("overflow pointer section lacks dropped trigger:\n%s", overflow)
+	}
+
+	second := sb.context(t, toolInput(t, sb, "ov1", "", "ztestcmd --tight"), PreToolUse, "--max-chars", "2500")
+	if !strings.Contains(second, "a-kurwa-fact") || !strings.Contains(second, "kf ") {
+		t.Errorf("overflowed trigger should still load in full on follow-up call:\n%s", second)
+	}
+
+	tight := sb.context(t, toolInput(t, sb, "ov2", "", "ztestcmd --tight"), PreToolUse, "--max-chars", "1050")
+	if !strings.Contains(tight, "`b-kurwa-rule`") || strings.Contains(tight, triggerOverflowHeader) {
+		t.Errorf("tight budget must keep all 3 full triggers instead of dropping one for a pointer:\n%s", tight)
+	}
+}

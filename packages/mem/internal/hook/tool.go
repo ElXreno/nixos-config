@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"mem/internal/env"
@@ -96,7 +97,9 @@ func preToolUseTriggers(ctx context.Context, cfg config, e env.Env, in Input) re
 		return r
 	}
 	defer func() { _ = s.Close() }()
-	hits, err := matchTriggers(ctx, s, in, subject(in), here(e, in, cfg))
+	subj := subject(in)
+	loc := here(e, in, cfg)
+	hits, err := matchTriggers(ctx, s, in, subj, loc)
 	if err != nil {
 		r.err = err
 		return r
@@ -124,21 +127,42 @@ func preToolUseTriggers(ctx context.Context, cfg config, e env.Env, in Input) re
 	if len(pick) == 0 {
 		return r
 	}
+	sortTriggerRecords(pick, loc.Host, subj)
 	header := "Agent memory: records whose trigger matches this " + in.ToolName + " call.\n"
 	if cfg.isAntigravity() {
 		header = "Agent memory: records triggered by the previous " + in.ToolName + " call (apply to follow-up calls).\n"
 	}
-	p := recall.Pack(header, pick, subject(in), cfg.maxChars)
-	ctxText, keys := p.Text, p.Keys
+	p := recall.Pack(header, pick, subj, cfg.maxChars)
+	var overflowPtrs recall.Packed
 	if len(p.Dropped) > 0 {
-		r.note("over %d chars, left out %s", cfg.maxChars, strings.Join(p.Dropped, ","))
+		var overflow []store.Record
+		for _, rec := range pick[len(p.Keys):] {
+			if seen != nil && seen.Has(pointerMark+rec.Key) {
+				continue
+			}
+			overflow = append(overflow, rec)
+		}
+		if len(overflow) > 0 {
+			p, overflowPtrs = packWithPointerReserve(header, pick[:len(p.Keys)], overflow, subj, cfg.maxChars)
+		}
+	}
+	overflowText := strings.Replace(overflowPtrs.Text, recall.PointerHeader, triggerOverflowHeader, 1)
+	ctxText := strings.Join(nonEmpty(p.Text, overflowText), "\n")
+	keys := p.Keys
+	dropped := overflowPtrs.Dropped
+	if len(p.Dropped) > 0 && len(overflowPtrs.Keys) == 0 && len(overflowPtrs.Dropped) == 0 {
+		dropped = p.Dropped
+	}
+	if len(dropped) > 0 {
+		r.note("over %d chars, left out %s", cfg.maxChars, strings.Join(dropped, ","))
 	}
 	if ctxText == "" {
 		return r
 	}
 	r.out = &Output{HookEventName: eventNames[PreToolUse], AdditionalContext: ctxText}
-	r.seen, r.keys = seen, keys
-	if once != nil {
+	r.seen = seen
+	r.keys = append(slices.Clone(keys), prefixKeys(pointerMark, overflowPtrs.Keys)...)
+	if once != nil && len(keys) > 0 {
 		r.also = &marks{seen: once}
 		for _, k := range keys {
 			r.also.keys = append(r.also.keys, triggerMark+k)
@@ -146,6 +170,9 @@ func preToolUseTriggers(ctx context.Context, cfg config, e env.Env, in Input) re
 	}
 	r.status = "inject"
 	r.note("tool %s keys %s chars %d", in.ToolName, strings.Join(keys, ","), utf8.RuneCountInString(ctxText))
+	if len(overflowPtrs.Keys) > 0 {
+		r.note("overflow pointers %s", strings.Join(overflowPtrs.Keys, ","))
+	}
 	r.turn = &statefile.Turn{
 		Time: now.UTC().Format(time.RFC3339), Event: statefile.EventTool, Session: in.SessionID, Agent: in.AgentID,
 		Tool: clip(in.ToolName, maxToolName), Keys: slices.Clone(keys), Chars: utf8.RuneCountInString(ctxText),
@@ -155,10 +182,93 @@ func preToolUseTriggers(ctx context.Context, cfg config, e env.Env, in Input) re
 }
 
 const (
-	triggerMark        = "~trig:"
-	triggerOnceSession = "session"
-	triggerOnceAgent   = "agent"
+	triggerMark           = "~trig:"
+	triggerOnceSession    = "session"
+	triggerOnceAgent      = "agent"
+	triggerOverflowHeader = "Agent memory: more triggers, not loaded (`mem get KEY` prints one).\n"
 )
+
+func prefixKeys(prefix string, keys []string) []string {
+	if len(keys) == 0 {
+		return nil
+	}
+	out := make([]string, len(keys))
+	for i, k := range keys {
+		out[i] = prefix + k
+	}
+	return out
+}
+
+func isWordChar(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+func containsWordFold(haystack, needle string) bool {
+	if needle == "" {
+		return false
+	}
+	h := []rune(strings.ToLower(haystack))
+	n := []rune(strings.ToLower(needle))
+	if len(n) > len(h) {
+		return false
+	}
+	for i := 0; i <= len(h)-len(n); i++ {
+		if !slices.Equal(h[i:i+len(n)], n) {
+			continue
+		}
+		leftOK := i == 0 || !isWordChar(h[i-1])
+		rightOK := i+len(n) == len(h) || !isWordChar(h[i+len(n)])
+		if leftOK && rightOK {
+			return true
+		}
+	}
+	return false
+}
+
+func isForeignHostRecord(r store.Record, hostScope, subj string) bool {
+	if slices.Contains(r.Scopes, store.GlobalScope) {
+		return false
+	}
+	hasHost := false
+	for _, sc := range r.Scopes {
+		name, ok := strings.CutPrefix(sc, "host:")
+		if !ok {
+			continue
+		}
+		hasHost = true
+		if hostScope != "" && strings.EqualFold(sc, hostScope) {
+			return false
+		}
+		if containsWordFold(subj, name) {
+			return false
+		}
+	}
+	return hasHost
+}
+
+func triggerPriority(r store.Record, hostScope, subj string) int {
+	p := 0
+	if isForeignHostRecord(r, hostScope, subj) {
+		p += 2
+	}
+	if r.Kind != store.Rule {
+		p++
+	}
+	return p
+}
+
+func sortTriggerRecords(recs []store.Record, hostScope, subj string) {
+	slices.SortStableFunc(recs, func(a, b store.Record) int {
+		pa, pb := triggerPriority(a, hostScope, subj), triggerPriority(b, hostScope, subj)
+		switch {
+		case pa < pb:
+			return -1
+		case pa > pb:
+			return 1
+		}
+		return 0
+	})
+}
 
 type marks struct {
 	seen *session.Seen

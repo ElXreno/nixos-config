@@ -128,3 +128,56 @@ func TestMinSharedFlag(t *testing.T) {
 	sb.check(t, spec{name: "--min-shared 0", event: UserPromptSubmit, fixture: "prompt-push", args: []string{"--min-shared", "0"},
 		has: []string{"`no-push-default` [rule"}, log: []string{"inject"}})
 }
+
+func TestPromptHasNewTopic(t *testing.T) {
+	tail := "The ZFS ARC grows to half of RAM when zfs_arc_max is unset on SMOK."
+	cases := []struct {
+		prompt string
+		want   bool
+	}{
+		{"да, давай", false},
+		{"why?", false},
+		{"ok, давай", false},
+		{"[Image #1]", false},
+		{"[Image #5] победа", false},
+		{"Закоммить пожалуйста", false},
+		{"а почему zfs такой?", false},
+		{"Глянь пока ksshaskpass", true},
+		{"Спипни digger, он ещё не доделан", true},
+		{"Я про mem", true},
+		{"Поехали патчить через overlays/", true},
+		{"what about `ksshaskpass`?", true},
+		{"check 0xDF", true},
+	}
+	for _, tc := range cases {
+		if got := promptHasNewTopic(tc.prompt, tail); got != tc.want {
+			t.Errorf("promptHasNewTopic(%q) = %v, want %v", tc.prompt, got, tc.want)
+		}
+	}
+}
+
+func TestShortPromptNewTopicSkipsTail(t *testing.T) {
+	sb := newSandbox(t)
+	sb.seed(t)
+	sb.seedWith(t, []store.Record{
+		{Key: "ssh-ksshaskpass", Kind: store.Fact, Scopes: []string{"global"}, Title: "ksshaskpass setup",
+			Body: "ksshaskpass needs SSH_ASKPASS_REQUIRE=prefer under PTY harnesses."},
+	})
+	in, err := json.Marshal(map[string]string{
+		"session_id":      "short-topic",
+		"transcript_path": sb.root + "/transcript.jsonl",
+		"cwd":             sb.root + "/repos/nixos-config",
+		"hook_event_name": "UserPromptSubmit",
+		"prompt":          "Глянь пока ksshaskpass",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sb.check(t, spec{
+		name:  "short prompt with new latin topic skips assistant tail",
+		event: UserPromptSubmit,
+		stdin: string(in),
+		empty: true,
+		log:   []string{"short prompt keeps own topic"},
+	})
+}
