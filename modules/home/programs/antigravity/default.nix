@@ -165,6 +165,7 @@ let
       altScreenMode = "always";
       verbosity = "high";
       pickerGrouping = "grouped";
+      queuedMessages = "send-immediately";
       notifications = false;
       showTips = false;
       showFeedbackSurvey = false;
