@@ -19,8 +19,8 @@ let
   src = fetchFromGitHub {
     owner = "ElXreno";
     repo = "Xolotl";
-    rev = "30ed0116b51bef463378a6bce7cca8a0a407a2a6";
-    hash = "sha256-B91oYQNahZPqBA09aYxgcbCWLum3/7HTnW+tytNy3OQ=";
+    rev = "226b6c82a08765b9016e0b57de4f7c5537ae8fab";
+    hash = "sha256-wgleCWCcx19J6yUH52m2lUPUaA7ix8ASjMfMKGxrPKE=";
   };
 
   llamaCpp = applyPatches {
