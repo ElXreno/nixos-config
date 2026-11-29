@@ -293,7 +293,7 @@ in
           requires = lib.optional (cacheDirs i != [ ]) "xolotl-${name}-cache-dir.service";
           after = lib.optional (cacheDirs i != [ ]) "xolotl-${name}-cache-dir.service";
           path = with pkgs; [
-            bash
+            bashInteractive
             coreutils
             gnugrep
             iproute2
