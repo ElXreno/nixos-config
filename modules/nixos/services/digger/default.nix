@@ -101,11 +101,49 @@ let
 
   storeView = "/run/digger-store";
 
-  guestClosure =
+  baseGuest = config.microvm.vms.${vmName 0}.config.config;
+
+  slotEvaluatedConfig =
     n:
-    pkgs.closureInfo {
-      rootPaths = [ config.microvm.vms.${vmName n}.config.config.system.build.toplevel ];
+    let
+      microvmConfig = baseGuest.microvm // {
+        interfaces = map (
+          i:
+          i
+          // {
+            id = tap n;
+            mac = mac n;
+          }
+        ) baseGuest.microvm.interfaces;
+        vsock = baseGuest.microvm.vsock // {
+          cid = 3 + n;
+        };
+        binScripts = baseGuest.microvm.binScripts // {
+          tap-up = lib.replaceStrings [ (tap 0) ] [ (tap n) ] baseGuest.microvm.binScripts.tap-up;
+          tap-down = lib.replaceStrings [ (tap 0) ] [ (tap n) ] baseGuest.microvm.binScripts.tap-down;
+        };
+      };
+      declaredRunner = inputs.microvm.lib.buildRunner {
+        inherit pkgs;
+        microvmConfig = microvmConfig // {
+          inherit (baseGuest.networking) hostName;
+          inherit (baseGuest.microvm) hypervisor;
+        };
+        inherit (baseGuest.system.build) toplevel;
+      };
+    in
+    {
+      config = {
+        inherit (baseGuest) system;
+        microvm = microvmConfig // {
+          inherit declaredRunner;
+        };
+      };
     };
+
+  guestClosure = pkgs.closureInfo {
+    rootPaths = [ baseGuest.system.build.toplevel ];
+  };
 
   stored = pkgs.writeShellApplication {
     name = "digger-stored";
@@ -265,23 +303,34 @@ in
 
       microvm.vms = forSlots (
         n:
-        lib.nameValuePair (vmName n) {
-          autostart = false;
-          restartIfChanged = false;
-          config = {
-            imports = [ guest ];
-            microvm = {
-              interfaces = [
-                {
-                  type = "tap";
-                  id = tap n;
-                  mac = mac n;
-                }
-              ];
-              vsock.cid = 3 + n;
-            };
-          };
-        }
+        lib.nameValuePair (vmName n) (
+          {
+            autostart = false;
+            restartIfChanged = false;
+          }
+          // (
+            if n == 0 then
+              {
+                config = {
+                  imports = [ guest ];
+                  microvm = {
+                    interfaces = [
+                      {
+                        type = "tap";
+                        id = tap 0;
+                        mac = mac 0;
+                      }
+                    ];
+                    vsock.cid = 3;
+                  };
+                };
+              }
+            else
+              {
+                evaluatedConfig = slotEvaluatedConfig n;
+              }
+          )
+        )
       );
 
       systemd.services =
@@ -328,7 +377,7 @@ in
               WorkingDirectory = "${stateDir}/${vmName n}";
               PrivateMounts = true;
               ExecStartPre = [ "${pkgs.coreutils}/bin/rm -f store.sock" ];
-              ExecStart = "${lib.getExe stored} ${guestClosure n}/store-paths";
+              ExecStart = "${lib.getExe stored} ${guestClosure}/store-paths";
               ExecStartPost = [ (waitSocket "store.sock") ];
               Restart = "no";
             };

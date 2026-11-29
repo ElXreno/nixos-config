@@ -157,6 +157,7 @@
     microvm = {
       url = "github:microvm-nix/microvm.nix";
       inputs.nixpkgs.follows = "nixpkgs";
+      inputs.spectrum.follows = "systems";
     };
 
     nix-minecraft = {

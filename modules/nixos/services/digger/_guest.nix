@@ -378,6 +378,7 @@ in
 {
   system.stateVersion = stateVersion;
   networking.hostName = "digger";
+  nixpkgs.overlays = lib.mkForce [ ];
 
   microvm = {
     hypervisor = "cloud-hypervisor";
