@@ -130,7 +130,7 @@ func (m *layoutMgr) load() {
 	if m.path == "" || m.relayout {
 		return
 	}
-	if d := readLayoutFile(m.path); d != nil {
+	if d := readLayoutFile(m.path); d != nil && d.staleTopics() == 0 {
 		m.data = d
 		_, m.rev, _ = encodeLayout(d)
 	}

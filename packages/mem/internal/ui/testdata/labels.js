@@ -223,6 +223,31 @@ const straddle = (lb, cm) =>
       });
     }).length;
 out.straddle = straddle(lbl, cam);
+{
+  const lb = G.labels.create(ctx, host);
+  const k820 = Math.min(820 / ((x1 - x0) * 1.12), 568 / ((y1 - y0) * 1.12));
+  const c820 = {
+    k: k820,
+    x: 410 - ((x0 + x1) / 2) * k820,
+    y: 284 - ((y0 + y1) / 2) * k820,
+  };
+  let t = 1000;
+  for (let i = 0; i < 40; i++) {
+    lb.draw(t, c820, 820, 568, null, null, []);
+    t += 16;
+  }
+  const k1210 = Math.min(1210 / ((x1 - x0) * 1.12), 948 / ((y1 - y0) * 1.12));
+  const c1210 = {
+    k: k1210,
+    x: 605 - ((x0 + x1) / 2) * k1210,
+    y: 474 - ((y0 + y1) / 2) * k1210,
+  };
+  for (let i = 0; i < 60; i++) {
+    lb.draw(t, c1210, 1210, 948, null, null, []);
+    t += 16;
+  }
+  out.resizeOverlaps = overlaps(placed(lb));
+}
 const lbl4 = G.labels.create(ctx, host);
 const hostRM = Object.assign({}, host, { reduced: () => true });
 const lblRM = G.labels.create(ctx, hostRM);

@@ -58,7 +58,7 @@ void main() {
   v_b = vec4(a_fl.x, a_fl.y, a_fl.z, sel);
   v_shape = a_fl.w;
   v_col = a_col.rgb;
-  float ext = rpx * 1.5 + 9. + (pulse >= 0. ? 26. : 0.);
+  float ext = rpx * (a_fl.w > 1.5 ? 2.15 : a_fl.w > .5 ? 1.85 : 1.45) + 16. + (pulse >= 0. ? 26. : 0.);
   v_d = a_q * ext;
   if (hl < .01) { gl_Position = vec4(2., 2., 2., 1.); return; }
   vec2 c = posOf(a_rs.y) * u_view.z + u_view.xy;

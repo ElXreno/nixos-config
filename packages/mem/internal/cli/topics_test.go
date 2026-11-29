@@ -65,6 +65,36 @@ func TestTopicsCommands(t *testing.T) {
 	if code, _, _ := sb.run("", "topics"); code != 2 {
 		t.Errorf("bare topics: exit %d", code)
 	}
+	if code, out, errs := sb.run("", "topics", "title", "empty_one", "Temporary empty topic"); code != 0 || !strings.Contains(out, "empty_one") {
+		t.Fatalf("title: %d %q %q", code, out, errs)
+	}
+	if code, out, errs := sb.run("", "topics", "prune", "--dry-run"); code != 0 || !strings.Contains(out, "empty_one") {
+		t.Fatalf("prune dry: %d %q %q", code, out, errs)
+	}
+	if code, out, errs := sb.run("", "topics", "prune"); code != 0 || !strings.Contains(out, "pruned 1") {
+		t.Fatalf("prune: %d %q %q", code, out, errs)
+	}
+	if code, out, errs := sb.run("", "topics", "merge", "--from", "hw", "--to", "git", "--title", "Git and hardware"); code != 0 || !strings.Contains(out, "1 moved") {
+		t.Fatalf("merge: %d %q %q", code, out, errs)
+	}
+	if code, out, _ := sb.run("", "topics", "list"); code != 0 || out != "git\t2\t0\tGit and hardware\n" {
+		t.Fatalf("list after merge: %d %q", code, out)
+	}
+	if code, _, errs := sb.run("rule body with trigger words", "put", "--key", "trig-rule", "--kind", "rule", "--scope", "project:old", "--trigger", "Bash:nix\\s+build"); code != 0 {
+		t.Fatalf("put trig-rule: %d %s", code, errs)
+	}
+	if code, out, errs := sb.run("", "rescope", "--from", "project:old", "--to", "project:elxreno/old"); code != 0 || !strings.Contains(out, "1 moved") {
+		t.Fatalf("rescope: %d %q %q", code, out, errs)
+	}
+	if code, out, _ := sb.run("", "get", "trig-rule"); code != 0 || !strings.Contains(out, "project:elxreno/old") || strings.Contains(out, "project:old\n") {
+		t.Fatalf("after rescope: %d %q", code, out)
+	}
+	if code, _, errs := sb.run("", "put", "--key", "trig-rule", "--update", "--clear-triggers"); code != 0 {
+		t.Fatalf("clear triggers: %d %s", code, errs)
+	}
+	if code, out, _ := sb.run("", "get", "trig-rule"); code != 0 || strings.Contains(out, "trigger:") {
+		t.Fatalf("trigger not cleared: %d %q", code, out)
+	}
 }
 
 func TestTopicsListEmpty(t *testing.T) {

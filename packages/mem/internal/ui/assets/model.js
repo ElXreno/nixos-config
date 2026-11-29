@@ -45,6 +45,12 @@ const STATUSES = {
   superseded: "заменены",
   retired: "сняты",
 };
+const STATUS_ONE = {
+  current: "актуальная",
+  expired: "срок истёк",
+  superseded: "заменена",
+  retired: "снята",
+};
 const SKEYS = Object.keys(STATUSES);
 const DAY = 864e5;
 let DATA = null,
@@ -184,7 +190,8 @@ function ingestGraph(data, first) {
       if (S.selected === n) S.selected = null;
     }
   }
-  const LINKSET = new Set();
+  const LINKMAP = new Map();
+  const REL_RANK = { r: 1, d: 2, s: 3 };
   LINKS = [];
   for (const n of NODES) {
     n.outKeys.forEach((k, j) => {
@@ -192,10 +199,17 @@ function ingestGraph(data, first) {
       if (!b || b === n) return;
       n.out.push(b);
       b.in.push(n);
+      const rel = n.outRel[j] || "r";
       const p = n.id < b.id ? n.id + ">" + b.id : b.id + ">" + n.id;
-      if (!LINKSET.has(p)) {
-        LINKSET.add(p);
-        LINKS.push({ s: n, t: b, rel: n.outRel[j] || "r" });
+      const prev = LINKMAP.get(p);
+      if (!prev) {
+        const l = { s: n, t: b, rel };
+        LINKMAP.set(p, l);
+        LINKS.push(l);
+      } else if ((REL_RANK[rel] || 0) > (REL_RANK[prev.rel] || 0)) {
+        prev.s = n;
+        prev.t = b;
+        prev.rel = rel;
       }
     });
     for (const k of n.brokenKeys) n.broken.push(k);

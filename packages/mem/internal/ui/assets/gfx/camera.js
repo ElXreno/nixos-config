@@ -19,9 +19,15 @@
     const d1 = Math.sqrt(d2);
     const b0 = (w1 * w1 - w0 * w0 + 4 * d2) / (2 * w0 * 2 * d1);
     const b1 = (w1 * w1 - w0 * w0 - 4 * d2) / (2 * w1 * 2 * d1);
-    const r0 = Math.log(Math.sqrt(b0 * b0 + 1) - b0),
-      r1 = Math.log(Math.sqrt(b1 * b1 + 1) - b1);
+    const r0 = -Math.asinh(b0),
+      r1 = -Math.asinh(b1);
     const S = (r1 - r0) / RHO;
+    if (!isFinite(S) || Math.abs(S) < 1e-6) {
+      return {
+        S: 0,
+        at: (t) => [x0 + t * dx, y0 + t * dy, w0 + t * (w1 - w0)],
+      };
+    }
     return {
       S,
       at: (t) => {
@@ -54,7 +60,7 @@
     };
     cam.flyTo = (cx, cy, k, dur, instant, track) => {
       k = clamp(k, KMIN, KMAX);
-      if (instant) {
+      if (instant || !(cam.W > 0) || !(cam.k > 0)) {
         cam.set(cx, cy, k);
         return;
       }
@@ -94,7 +100,7 @@
       const [px, py, w] = a.path.at(e);
       const x = px + (a.cx - a.cx0) * e,
         y = py + (a.cy - a.cy0) * e;
-      cam.k = clamp(cam.W / w, KMIN, KMAX);
+      cam.k = w > 0 && isFinite(w) ? clamp(cam.W / w, KMIN, KMAX) : a.k1;
       cam.x = cam.W / 2 - x * cam.k;
       cam.y = cam.H / 2 - y * cam.k;
       return true;

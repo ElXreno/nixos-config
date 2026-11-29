@@ -24,6 +24,7 @@ func cmdPut(e env.Env, args []string) int {
 	title := f.String("title", "", "one-line title")
 	core := f.Bool("core", false, "always loaded through the core file")
 	f.Var(&triggers, "trigger", "TOOL:REGEX that injects this record next to a matching tool call; repeatable")
+	clearTriggers := f.Bool("clear-triggers", false, "remove all triggers from the record on --update")
 	verify := f.String("verify", "", "read-only command that verifies a state record (stored only)")
 	var ttl days
 	f.Var(&ttl, "ttl", "time a state record stays current without verification: days as N or Nd, weeks as Nw, hours as Nh, 1 to 36500 days (default 14 days)")
@@ -108,7 +109,13 @@ func cmdPut(e env.Env, args []string) int {
 		n := int(ttl)
 		req.TTLDays = &n
 	}
-	if len(triggers) > 0 {
+	if *clearTriggers && len(triggers) > 0 {
+		return f.usageErr("--clear-triggers cannot be combined with --trigger")
+	}
+	if *clearTriggers {
+		ts := []store.Trigger{}
+		req.Triggers = &ts
+	} else if len(triggers) > 0 {
 		ts := make([]store.Trigger, 0, len(triggers))
 		for _, t := range triggers {
 			tr, err := store.ParseTrigger(t)

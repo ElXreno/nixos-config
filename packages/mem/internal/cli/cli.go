@@ -44,6 +44,16 @@ records:
                       topic of every record of the map (key, topic id, topic title per line, tab separated); idempotent
   topics list [--json]
                       topic id, current records, current log chunks, title
+  topics auto [--model M] [--k N] [--min-cos F] [--reclassify] [--dry-run] [--json]
+                      assign topics from stored vectors (skips archive, misc, standing, ledger and log chunks as voters)
+  topics merge --from OLD --to NEW [--title T] [--dry-run] [--json]
+                      move every record of topic OLD into NEW and drop OLD from topics
+  topics title ID TITLE
+                      register or rename a topic title without moving records
+  topics prune [--dry-run] [--json]
+                      drop topics with zero records in any status
+  rescope --from SCOPE --to SCOPE [--dry-run] [--json]
+                      replace one non-topic/non-agent scope across every record in the store
   verify K [--why TEXT]
                       the record still holds: as-of becomes now, an expired record is current again
   expire              mark state records past their ttl as expired
@@ -110,6 +120,7 @@ var commands = map[string]command{
 	"verify":         cmdVerify,
 	"expire":         cmdExpire,
 	"retime":         cmdRetime,
+	"rescope":        cmdRescope,
 	"core":           cmdCore,
 	"hook":           cmdHook,
 	"here":           cmdHere,

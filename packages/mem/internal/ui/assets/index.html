@@ -28,13 +28,14 @@
   <div class="types" id="types"></div>
   <h2>Статус</h2>
   <div class="types" id="statuses"></div>
+  <div class="side-find"><input id="sideQ" type="search" placeholder="Фильтр проектов, хостов, тем" autocomplete="off" aria-label="Фильтр проектов, хостов и тем"></div>
   <h2>Проекты <span id="projN"></span></h2>
   <div class="chips scroll" id="projects"></div>
   <h2>Хосты <span id="hostsN"></span></h2>
-  <div class="chips" id="hosts"></div>
+  <div class="chips scroll" id="hosts"></div>
   <h2>Темы <span id="topN"></span></h2>
   <div class="topics scroll" id="topics"></div>
-  <button class="btn side-reset" id="filtersReset">Сбросить фильтры</button>
+  <div class="side-foot"><button class="btn side-reset" id="filtersReset">Сбросить фильтры</button></div>
 </nav>
 <div class="backdrop" id="backdrop"></div>
 
@@ -53,10 +54,10 @@
       <canvas id="ov" tabindex="0" role="application" aria-roledescription="карта памяти" aria-label="Граф памяти агента. Стрелки: связанные записи, Tab: темы, Enter: панель записи, Esc: уровень вверх, квадратные скобки: глубина, Alt и стрелка влево: прошлая поза камеры"></canvas>
       <div class="boot" id="boot">раскладываю граф...</div>
       <div class="gchip" id="gchip"><span id="gchipT"></span><button class="btn mini" id="gchipOnly" hidden>только эта тема</button><button class="x" id="gchipX" aria-label="Снять фокус">✕</button></div>
-      <div class="stale" id="stale" hidden>карта устарела: mem ui --relayout</div>
+      <div class="stale" id="stale" hidden>карта устарела: перезапустите mem ui</div>
       <div class="tip" id="tip"></div>
       <div class="legend" id="legend" aria-label="Обозначения"></div>
-      <div class="zoom"><button id="zIn" aria-label="Приблизить">+</button><button id="zOut" aria-label="Отдалить">−</button><button id="zFit">вся карта</button></div>
+      <div class="zoom"><button id="zIn" aria-label="Приблизить">+</button><button id="zOut" aria-label="Отдалить">−</button><button id="zFit">вся карта</button><button id="helpBtn" title="Горячие клавиши (?)" aria-label="Горячие клавиши">?</button></div>
     </section>
     <section class="view" id="v-search"><div class="pane"><div class="pane-in">
       <div class="bigsearch"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#7b7975" stroke-width="1.6"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg><input id="q2" type="search" placeholder="Что агент помнит про..." autocomplete="off" aria-label="Поиск по памяти"></div>
@@ -73,6 +74,7 @@
     <section class="view" id="v-hyg"><div class="pane"><div class="pane-in" style="max-width:1100px">
       <h1>Гигиена памяти</h1>
       <p class="lead" id="hygLead"></p>
+      <div class="hyg-bar"><input id="hygQ" type="search" placeholder="Фильтр по ключу, сводке, ссылке..." autocomplete="off" aria-label="Фильтр гигиены"></div>
       <div class="hyg" id="hyg"></div>
     </div></div></section>
     <section class="view" id="v-health"><div class="pane"><div class="pane-in" style="max-width:1100px">
@@ -96,6 +98,25 @@
   <span class="strip-h" id="stripH">Последние ходы</span>
   <div class="turns" id="turns"></div>
 </footer>
+
+<div class="help-bg" id="help" hidden role="dialog" aria-label="Горячие клавиши">
+  <div class="help-card">
+    <div class="help-h"><h2>Горячие клавиши</h2><button class="d-hbtn" id="helpX" aria-label="Закрыть">✕</button></div>
+    <div class="help-grid">
+      <span class="hk"><kbd>/</kbd></span><span>Поиск по памяти</span>
+      <span class="hk"><kbd>1</kbd>-<kbd>6</kbd></span><span>Переключить вкладку</span>
+      <span class="hk"><kbd>f</kbd></span><span>Вся карта</span>
+      <span class="hk"><kbd>c</kbd></span><span>Скопировать ключ выбранной записи</span>
+      <span class="hk"><kbd>Esc</kbd></span><span>Шаг назад (запись, тема, карта)</span>
+      <span class="hk"><kbd>Alt+←</kbd></span><span>Прошлая поза камеры</span>
+      <span class="hk"><kbd>Tab</kbd></span><span>Следующая тема (Shift+Tab назад)</span>
+      <span class="hk"><kbd>← ↑ → ↓</kbd></span><span>Переход по связанным записям</span>
+      <span class="hk"><kbd>[</kbd> <kbd>]</kbd></span><span>Глубина связей (1-3 хопа)</span>
+      <span class="hk"><kbd>Enter</kbd></span><span>Фокус в панель записи</span>
+      <span class="hk"><kbd>?</kbd></span><span>Эта справка</span>
+    </div>
+  </div>
+</div>
 
 <script src="/loader.js"></script>
 </body>

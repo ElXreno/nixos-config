@@ -341,28 +341,32 @@ func TestLayoutFileRejectsGarbage(t *testing.T) {
 	if readLayoutFile(filepath.Join(dir, "missing.json")) != nil {
 		t.Fatal("a missing file loaded")
 	}
+	v := layoutVersion
 	for name, body := range map[string]string{
-		"empty": "", "garbage": "{not json", "wrong version": `{"v":1,"seed":1,"topics":{},"nodes":{}}`,
-		"no maps": `{"v":2}`, "bad node": `{"v":2,"topics":{"a":{"x":0,"y":0,"cap":8,"c0":8}},"nodes":{"k":[1,2]}}`,
-		"orphan node": `{"v":2,"topics":{},"nodes":{"k":[1,2,"gone"]}}`, "zero cap": `{"v":2,"topics":{"a":{"x":0,"y":0,"cap":0}},"nodes":{}}`,
+		"empty": "", "garbage": "{not json",
+		"wrong version": fmt.Sprintf(`{"v":%d,"seed":1,"topics":{},"nodes":{}}`, v-1),
+		"no maps":       fmt.Sprintf(`{"v":%d}`, v),
+		"bad node":      fmt.Sprintf(`{"v":%d,"topics":{"a":{"x":0,"y":0,"cap":8,"c0":8}},"nodes":{"k":[1,2]}}`, v),
+		"orphan node":   fmt.Sprintf(`{"v":%d,"topics":{},"nodes":{"k":[1,2,"gone"]}}`, v),
+		"zero cap":      fmt.Sprintf(`{"v":%d,"topics":{"a":{"x":0,"y":0,"cap":0}},"nodes":{}}`, v),
 	} {
 		if readLayoutFile(write(body)) != nil {
 			t.Fatalf("%s loaded", name)
 		}
 	}
 	for name, body := range map[string]string{
-		"null coordinates": `{"v":2,"seed":1,"topics":{"a":{"x":1,"y":2,"cap":8,"c0":8}},"nodes":{"k":[null,null,"a"]}}`,
-		"null topic":       `{"v":2,"seed":1,"topics":{"a":{"x":1,"y":2,"cap":8,"c0":8}},"nodes":{"k":[1,2,null]}}`,
-		"null topic x":     `{"v":2,"seed":1,"topics":{"a":{"x":null,"y":2,"cap":8,"c0":8}},"nodes":{}}`,
-		"missing cap":      `{"v":2,"seed":1,"topics":{"a":{"x":1,"y":2}},"nodes":{}}`,
-		"outside disc":     `{"v":2,"seed":1,"topics":{"a":{"x":1,"y":2,"cap":8,"c0":8}},"nodes":{"k":[900,2,"a"]}}`,
-		"null node":        `{"v":2,"seed":1,"topics":{"a":{"x":1,"y":2,"cap":8,"c0":8}},"nodes":{"k":null}}`,
+		"null coordinates": fmt.Sprintf(`{"v":%d,"seed":1,"topics":{"a":{"x":1,"y":2,"cap":8,"c0":8}},"nodes":{"k":[null,null,"a"]}}`, v),
+		"null topic":       fmt.Sprintf(`{"v":%d,"seed":1,"topics":{"a":{"x":1,"y":2,"cap":8,"c0":8}},"nodes":{"k":[1,2,null]}}`, v),
+		"null topic x":     fmt.Sprintf(`{"v":%d,"seed":1,"topics":{"a":{"x":null,"y":2,"cap":8,"c0":8}},"nodes":{}}`, v),
+		"missing cap":      fmt.Sprintf(`{"v":%d,"seed":1,"topics":{"a":{"x":1,"y":2}},"nodes":{}}`, v),
+		"outside disc":     fmt.Sprintf(`{"v":%d,"seed":1,"topics":{"a":{"x":1,"y":2,"cap":8,"c0":8}},"nodes":{"k":[900,2,"a"]}}`, v),
+		"null node":        fmt.Sprintf(`{"v":%d,"seed":1,"topics":{"a":{"x":1,"y":2,"cap":8,"c0":8}},"nodes":{"k":null}}`, v),
 	} {
 		if readLayoutFile(write(body)) != nil {
 			t.Fatalf("%s loaded", name)
 		}
 	}
-	if readLayoutFile(write(`{"v":2,"seed":1,"topics":{"a":{"x":1,"y":2,"cap":8,"c0":8}},"nodes":{"k":[1.5,2.5,"a"]}}`)) == nil {
+	if readLayoutFile(write(fmt.Sprintf(`{"v":%d,"seed":1,"topics":{"a":{"x":1,"y":2,"cap":8,"c0":8}},"nodes":{"k":[1.5,2.5,"a"]}}`, v))) == nil {
 		t.Fatal("a valid file was rejected")
 	}
 }
@@ -564,6 +568,32 @@ func TestRelayoutIgnoresTheStoredFile(t *testing.T) {
 	}
 	if back := readLayoutFile(path); back == nil || math.Abs(back.Nodes[fresh.Records[0].K].X-*fresh.Records[0].PX) > .11 {
 		t.Fatal("--relayout did not rewrite the file")
+	}
+}
+
+func TestStaleLayoutRebuildsOnStartup(t *testing.T) {
+	state := t.TempDir()
+	f := layoutFixture(t, state, false)
+	_ = f.graph(t)
+	path := filepath.Join(state, layoutFileName(f.st.Path()))
+	d := readLayoutFile(path)
+	for _, tp := range d.Topics {
+		tp.Cap = capFor(60)
+		tp.Cap0 = capFor(10)
+		break
+	}
+	if d.staleTopics() == 0 {
+		t.Fatal("fixture layout was not stale")
+	}
+	if err := writeLayoutFile(path, layoutBytes(t, d)); err != nil {
+		t.Fatal(err)
+	}
+	restarted := layoutServer(f, state, false).graph(t)
+	if restarted.Layout.Stale || restarted.Layout.StaleCount != 0 {
+		t.Fatalf("stale layout survived restart: %+v", restarted.Layout)
+	}
+	if back := readLayoutFile(path); back == nil || back.staleTopics() != 0 {
+		t.Fatalf("stale file was not rewritten on restart: %+v", back)
 	}
 }
 
@@ -981,11 +1011,12 @@ func TestConsecutiveBumpsReReserveRoom(t *testing.T) {
 
 func TestLayoutFileRejectsHugeCoordinates(t *testing.T) {
 	dir := t.TempDir()
+	v := layoutVersion
 	for name, body := range map[string]string{
-		"node x":  `{"v":2,"seed":1,"topics":{"a":{"x":1,"y":2,"cap":8,"c0":8}},"nodes":{"k":[1e300,2,"a"]}}`,
-		"node y":  `{"v":2,"seed":1,"topics":{"a":{"x":1,"y":2,"cap":8,"c0":8}},"nodes":{"k":[1,-1e30,"a"]}}`,
-		"topic x": `{"v":2,"seed":1,"topics":{"a":{"x":1e9,"y":2,"cap":8,"c0":8}},"nodes":{}}`,
-		"cap":     `{"v":2,"seed":1,"topics":{"a":{"x":1,"y":2,"cap":99999999999,"c0":8}},"nodes":{}}`,
+		"node x":  fmt.Sprintf(`{"v":%d,"seed":1,"topics":{"a":{"x":1,"y":2,"cap":8,"c0":8}},"nodes":{"k":[1e300,2,"a"]}}`, v),
+		"node y":  fmt.Sprintf(`{"v":%d,"seed":1,"topics":{"a":{"x":1,"y":2,"cap":8,"c0":8}},"nodes":{"k":[1,-1e30,"a"]}}`, v),
+		"topic x": fmt.Sprintf(`{"v":%d,"seed":1,"topics":{"a":{"x":1e9,"y":2,"cap":8,"c0":8}},"nodes":{}}`, v),
+		"cap":     fmt.Sprintf(`{"v":%d,"seed":1,"topics":{"a":{"x":1,"y":2,"cap":99999999999,"c0":8}},"nodes":{}}`, v),
 	} {
 		p := filepath.Join(dir, "l.json")
 		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
@@ -1001,7 +1032,7 @@ func TestGraphAPIAnswersWithAHugeCoordinateFile(t *testing.T) {
 	state := t.TempDir()
 	f := layoutFixture(t, state, false)
 	path := filepath.Join(state, layoutFileName(f.st.Path()))
-	body := `{"v":2,"seed":1,"topics":{"a":{"x":1,"y":2,"cap":8,"c0":8}},"nodes":{"user_owner":[1e300,2,"a"]}}`
+	body := fmt.Sprintf(`{"v":%d,"seed":1,"topics":{"a":{"x":1,"y":2,"cap":8,"c0":8}},"nodes":{"user_owner":[1e300,2,"a"]}}`, layoutVersion)
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -1043,7 +1074,7 @@ func TestGraphAPIRebuildsAnEmptyLayoutFileOnABigDB(t *testing.T) {
 		put(t, f.st, store.PutRequest{Key: fmt.Sprintf("reference_bulk_%02d", i), Kind: store.Fact, Title: sp("Bulk"), Body: sp("Imported later.")})
 	}
 	path := filepath.Join(state, layoutFileName(f.st.Path()))
-	if err := os.WriteFile(path, []byte(`{"v":2,"seed":20261108,"topics":{},"nodes":{}}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(fmt.Sprintf(`{"v":%d,"seed":20261108,"topics":{},"nodes":{}}`, layoutVersion)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	g := f.graph(t)
@@ -1295,5 +1326,48 @@ func TestEqualizeRadiiSpreadsARimPileEvenly(t *testing.T) {
 	}
 	if shell != 0 {
 		t.Fatalf("%d nodes left in the outer shell", shell)
+	}
+}
+
+func TestIsolatedHeavyTopicStaysBalanced(t *testing.T) {
+	g := &Graph{
+		Built:  "2026-01-01T00:00:00Z",
+		Topics: []TopicOut{{ID: "ledger"}, {ID: "other"}},
+	}
+	vecs := map[string][]float32{}
+	g.Records = append(g.Records, Node{Key: "other_0", Topic: 1, Out: []string{"ledger_000"}})
+	g.Records = append(g.Records, Node{Key: "ledger_000", Topic: 0, Out: []string{"other_0"}})
+	vecs["ledger_000"] = []float32{1, 0, 0, 0}
+	for i := 1; i < 100; i++ {
+		k := fmt.Sprintf("ledger_%03d", i)
+		g.Records = append(g.Records, Node{Key: k, Topic: 0})
+		if i < 94 {
+			vecs[k] = []float32{0.98, float32(i%5) * 0.04, 0.05, 0}
+		}
+	}
+	in := newLayoutInput(g, vecs)
+	d := computeFullLayout(in)
+	checkInside(t, in, d)
+	if n := overlapCount(in, d); n != 0 {
+		t.Fatalf("%d overlaps in isolated-heavy topic", n)
+	}
+	tp := d.Topics["ledger"]
+	R := topicRadius(tp.Cap)
+	var mx, my, sumR float64
+	for i := 0; i < 100; i++ {
+		p := d.Nodes[fmt.Sprintf("ledger_%03d", i)]
+		dx, dy := p.X-tp.X, p.Y-tp.Y
+		mx += dx
+		my += dy
+		sumR += math.Hypot(dx, dy)
+	}
+	mx /= 100
+	my /= 100
+	meanR := sumR / 100
+	if off := math.Hypot(mx, my); off > .12*R {
+		t.Fatalf("ledger centroid shifted %.1f px (%.2f R) off topic center", off, off/R)
+	}
+	if meanR < .45*R {
+		t.Fatalf("ledger nodes clumped to mean radius %.1f (%.2f R)", meanR, meanR/R)
 	}
 }

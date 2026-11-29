@@ -3,7 +3,7 @@
   const G = (window.MemGfx = window.MemGfx || {});
   const T = G.theme;
   const C = T.c;
-  const SEG = 144,
+  const SEG = 240,
     HULL = 48,
     TAU = Math.PI * 2,
     PAD = 12,
@@ -55,7 +55,7 @@
   const levels = (Rs, k) => {
     const spread = smooth(0.85, 1.25, k);
     return {
-      full: Math.max(smooth(55, 100, Rs), smooth(1, 1.6, k)),
+      full: Math.max(smooth(55, 100, Rs), smooth(0.65, 1.15, k)),
       edge: Math.max(smooth(70, 140, Rs), spread),
       cross: spread,
     };
@@ -311,11 +311,35 @@
   const SHADERS = (P) => {
     const HULLFN = `
 uniform sampler2D u_hull;
+const int HULL_SEG = ${SEG};
+const float HULL_TAU = 6.283185307179586;
+const float HULL_PI = 3.141592653589793;
 vec4 hullHead(float ti) { return texelFetch(u_hull, ivec2(0, int(ti + .5)), 0); }
-float hullRad(float ti, float seg) {
-  int s = int(seg + .5);
-  vec4 t = texelFetch(u_hull, ivec2(1 + (s >> 2), int(ti + .5)), 0);
+float hullRadI(int ti, int s) {
+  s = (s % HULL_SEG + HULL_SEG) % HULL_SEG;
+  vec4 t = texelFetch(u_hull, ivec2(1 + (s >> 2), ti), 0);
   return t[s & 3];
+}
+vec2 hullDirI(int s) {
+  float a = -HULL_PI + (float(s) / float(HULL_SEG)) * HULL_TAU;
+  return vec2(cos(a), sin(a));
+}
+vec3 hullMiter(int ti, int s, float k) {
+  vec2 d0 = hullDirI(s);
+  vec2 p0 = hullDirI(s - 1) * (hullRadI(ti, s - 1) * k);
+  vec2 p1 = d0 * (hullRadI(ti, s) * k);
+  vec2 p2 = hullDirI(s + 1) * (hullRadI(ti, s + 1) * k);
+  vec2 e1 = p1 - p0, e2 = p2 - p1;
+  vec2 fb = vec2(-d0.y, d0.x);
+  vec2 t1 = length(e1) > 1e-4 ? normalize(e1) : fb;
+  vec2 t2 = length(e2) > 1e-4 ? normalize(e2) : fb;
+  vec2 n1 = vec2(t1.y, -t1.x);
+  vec2 n2 = vec2(t2.y, -t2.x);
+  vec2 m = n1 + n2;
+  float ml = length(m);
+  vec2 nm = ml > 1e-4 ? m / ml : n1;
+  float cs = clamp(dot(nm, n1), .45, 1.);
+  return vec3(nm, 1. / cs);
 }
 `;
     const FILL_VS =
@@ -331,9 +355,15 @@ flat out vec3 v_tint;
 void main() {
   vec4 ts = tsOf(a_ut.y, 0), tn = tsOf(a_ut.y, 1);
   vec4 hd = hullHead(a_ut.y);
-  float rs = (a_dr.z < 0. ? hd.z : hullRad(a_ut.y, a_dr.z)) * u_view.z;
+  int ti = int(a_ut.y + .5);
+  float rs = (a_dr.z < 0. ? hd.z : hullRadI(ti, int(a_dr.z + .5))) * u_view.z;
+  float cs = 1.;
+  if (a_dr.z >= 0.) {
+    vec3 mit = hullMiter(ti, int(a_dr.z + .5), u_view.z);
+    cs = max(.3, dot(mit.xy, a_dr.xy));
+  }
   vec2 p = hd.xy * u_view.z + u_view.xy + a_dr.xy * rs * a_ut.x;
-  v_u = vec2(a_ut.x, rs);
+  v_u = vec2(a_ut.x, rs * cs);
   v_s = vec4(ts.z, ts.w, tn.w, 0.);
   v_tint = tn.rgb;
   gl_Position = toClip(p);
@@ -381,10 +411,20 @@ flat out vec3 v_tint;
 void main() {
   vec4 ts = tsOf(a_ut.y, 0), tn = tsOf(a_ut.y, 1);
   vec4 hd = hullHead(a_ut.y);
-  float rs = hullRad(a_ut.y, a_dr.z) * u_view.z;
-  vec2 p = hd.xy * u_view.z + u_view.xy + a_dr.xy * (rs + u_off + a_ut.x * u_hw);
+  int ti = int(a_ut.y + .5);
+  int s = int(a_dr.z + .5);
+  float rs = hullRadI(ti, s) * u_view.z;
+  vec3 mit = hullMiter(ti, s, u_view.z);
+  float off = u_off;
+  float fade = 1.;
+  if (off < 0.) {
+    off = -min(-off, max(0., rs - 3.5) * .45);
+    fade = smoothstep(5., 14., rs);
+  }
+  vec2 base = hd.xy * u_view.z + u_view.xy + a_dr.xy * rs;
+  vec2 p = base + mit.xy * ((off + a_ut.x * u_hw) * mit.z);
   v_e = a_ut.x * u_hw;
-  v_s = vec4(ts.z, ts.w, tn.w, 0.);
+  v_s = vec4(ts.z * fade, ts.w, tn.w, 0.);
   v_tint = tn.rgb;
   gl_Position = toClip(p);
 }

@@ -225,7 +225,7 @@ func TestRenderedHTMLCarriesNoRecordMarkup(t *testing.T) {
 			t.Fatalf("rendered a <%s> element, tags = %v", tag, r.Tags)
 		}
 	}
-	allowedAttrs := []string{"aria-expanded", "aria-label", "aria-pressed", "aria-selected", "class", "cx", "cy", "d", "data-clear", "data-clearref", "data-crumb", "data-ex", "data-fhost", "data-fproj", "data-gall", "data-gi", "data-hist", "data-host", "data-id", "data-morefeed", "data-proj",
+	allowedAttrs := []string{"aria-expanded", "aria-label", "aria-pressed", "aria-selected", "class", "cx", "cy", "d", "data-clear", "data-clearref", "data-copy", "data-crumb", "data-ego", "data-ex", "data-fhost", "data-fproj", "data-gall", "data-gi", "data-hist", "data-host", "data-id", "data-morefeed", "data-proj",
 		"data-ref", "data-reset-filters", "data-reveal", "data-session", "data-slogs", "data-smode", "data-skind", "data-sstatus", "data-srerank", "data-status", "data-tabgo", "data-topic", "data-turn", "data-type",
 		"disabled", "fill", "height", "id", "preserveaspectratio", "r", "role", "selected", "stroke", "stroke-dasharray", "stroke-opacity", "stroke-width", "style", "title", "value", "viewbox", "width", "x", "x1", "x2", "y", "y1", "y2"}
 	for _, a := range r.Attrs {

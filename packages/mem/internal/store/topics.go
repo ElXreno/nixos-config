@@ -269,6 +269,175 @@ func (s *Store) Topics(ctx context.Context) ([]TopicInfo, error) {
 	return out, nil
 }
 
+type MergeTopicResult struct {
+	From  string `json:"from"`
+	To    string `json:"to"`
+	Title string `json:"title"`
+	Moved int    `json:"moved"`
+}
+
+func (s *Store) RegisterTopic(ctx context.Context, id, title string) error {
+	id = strings.ToLower(strings.TrimSpace(id))
+	if err := ValidTopicID(id); err != nil {
+		return err
+	}
+	clean, err := cleanTitle(title)
+	if err != nil {
+		return err
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO topics (id, title) VALUES (?, ?)
+			ON CONFLICT (id) DO UPDATE SET title = excluded.title`, id, clean)
+		return err
+	})
+}
+
+func (s *Store) MergeTopic(ctx context.Context, fromID, toID, title string, dryRun bool) (MergeTopicResult, error) {
+	fromID = strings.ToLower(strings.TrimSpace(fromID))
+	toID = strings.ToLower(strings.TrimSpace(toID))
+	if err := ValidTopicID(fromID); err != nil {
+		return MergeTopicResult{}, err
+	}
+	if err := ValidTopicID(toID); err != nil {
+		return MergeTopicResult{}, err
+	}
+	if fromID == toID {
+		return MergeTopicResult{}, invalid("cannot merge topic %s into itself", fromID)
+	}
+	var clean string
+	if strings.TrimSpace(title) != "" {
+		var err error
+		if clean, err = cleanTitle(title); err != nil {
+			return MergeTopicResult{}, err
+		}
+	}
+	fromScope, toScope := TopicScope(fromID), TopicScope(toID)
+	var res MergeTopicResult
+	res.From, res.To = fromID, toID
+	if dryRun {
+		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM scopes WHERE scope = ?`, fromScope).Scan(&res.Moved); err != nil {
+			return res, err
+		}
+		res.Title = clean
+		if res.Title == "" {
+			_ = s.db.QueryRowContext(ctx, `SELECT title FROM topics WHERE id = ?`, toID).Scan(&res.Title)
+		}
+		if res.Title == "" {
+			_ = s.db.QueryRowContext(ctx, `SELECT title FROM topics WHERE id = ?`, fromID).Scan(&res.Title)
+		}
+		return res, nil
+	}
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		wantTitle := clean
+		if wantTitle == "" {
+			_ = tx.QueryRowContext(ctx, `SELECT title FROM topics WHERE id = ?`, toID).Scan(&wantTitle)
+		}
+		if wantTitle == "" {
+			_ = tx.QueryRowContext(ctx, `SELECT title FROM topics WHERE id = ?`, fromID).Scan(&wantTitle)
+		}
+		if wantTitle == "" {
+			return invalid("target topic %s needs a --title", toID)
+		}
+		res.Title = wantTitle
+		if _, err := tx.ExecContext(ctx, `INSERT INTO topics (id, title) VALUES (?, ?)
+			ON CONFLICT (id) DO UPDATE SET title = excluded.title WHERE title <> excluded.title`, toID, wantTitle); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO scopes (record_id, scope)
+			SELECT record_id, ? FROM scopes WHERE scope = ?`, toScope, fromScope); err != nil {
+			return err
+		}
+		r, err := tx.ExecContext(ctx, `DELETE FROM scopes WHERE scope = ?`, fromScope)
+		if err != nil {
+			return err
+		}
+		if n, _ := r.RowsAffected(); n > 0 {
+			res.Moved = int(n)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM topics WHERE id = ?`, fromID); err != nil {
+			return err
+		}
+		return nil
+	})
+	return res, err
+}
+
+func (s *Store) PruneTopics(ctx context.Context, dryRun bool) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM topics
+		WHERE NOT EXISTS (SELECT 1 FROM scopes s WHERE s.scope = ? || topics.id)
+		ORDER BY id`, TopicPrefix)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil || dryRun || len(ids) == 0 {
+		return ids, err
+	}
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		for _, id := range ids {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM topics WHERE id = ?`, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return ids, err
+}
+
+type RescopeResult struct {
+	From  string `json:"from"`
+	To    string `json:"to"`
+	Moved int    `json:"moved"`
+}
+
+func (s *Store) Rescope(ctx context.Context, fromScope, toScope string, dryRun bool) (RescopeResult, error) {
+	from, err := NormalizeScope(fromScope)
+	if err != nil {
+		return RescopeResult{}, err
+	}
+	to, err := NormalizeScope(toScope)
+	if err != nil {
+		return RescopeResult{}, err
+	}
+	if from == to {
+		return RescopeResult{}, invalid("cannot rescope %s to itself", from)
+	}
+	if isTopicScope(from) || isTopicScope(to) || isAgentScope(from) || isAgentScope(to) {
+		return RescopeResult{}, invalid("rescope does not change topic or agent scopes; use topics merge or share")
+	}
+	res := RescopeResult{From: from, To: to}
+	if dryRun {
+		err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM scopes WHERE scope = ?`, from).Scan(&res.Moved)
+		return res, err
+	}
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO scopes (record_id, scope)
+			SELECT record_id, ? FROM scopes WHERE scope = ?`, to, from); err != nil {
+			return err
+		}
+		r, err := tx.ExecContext(ctx, `DELETE FROM scopes WHERE scope = ?`, from)
+		if err != nil {
+			return err
+		}
+		if n, _ := r.RowsAffected(); n > 0 {
+			res.Moved = int(n)
+		}
+		return nil
+	})
+	return res, err
+}
+
 type TopicEntry struct {
 	ID       string
 	Title    string

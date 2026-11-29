@@ -423,15 +423,26 @@ const NAV = (() => {
   };
 
   let palOpen = false,
+    palDone = false,
     palList = [],
     palTotal = 0,
     palActive = -1;
   const gs = () => $("#gsearch");
+  const palPlace = () => {
+    const el = gs();
+    if (!el) return;
+    const r = $(".search").getBoundingClientRect();
+    const w = Math.min(Math.max(320, r.width), Math.max(200, innerWidth - 16));
+    const left = clamp(r.left, 8, Math.max(8, innerWidth - w - 8));
+    el.style.left = left + "px";
+    el.style.top = r.bottom + 4 + "px";
+    el.style.width = w + "px";
+  };
   const palRender = () => {
     const el = gs();
     if (!el) return;
     if (!palList.length) {
-      el.innerHTML = `<div class="gs-empty">${q1.value.trim() ? "Ищу..." : ""}</div>`;
+      el.innerHTML = `<div class="gs-empty">${q1.value.trim() ? (palDone ? "Ничего не нашлось" : "Ищу...") : ""}</div>`;
       return;
     }
     el.innerHTML =
@@ -454,11 +465,9 @@ const NAV = (() => {
         if (palOpen) pal.close();
         return;
       }
-      const r = $(".search").getBoundingClientRect();
-      el.style.left = r.left + "px";
-      el.style.top = r.bottom + 4 + "px";
-      el.style.width = Math.max(320, r.width) + "px";
+      palPlace();
       el.hidden = false;
+      palDone = false;
       if (!palOpen) {
         palOpen = true;
         palActive = -1;
@@ -471,6 +480,7 @@ const NAV = (() => {
       if (el) el.hidden = true;
       if (palOpen && GFX.sonarOn()) GFX.sonar(null);
       palOpen = false;
+      palDone = false;
       palList = [];
       palActive = -1;
     },
@@ -480,6 +490,7 @@ const NAV = (() => {
         pal.close();
         return;
       }
+      palDone = true;
       palList = res.list.filter((x) => x.n).slice(0, PAL_MAX);
       palTotal = res.list.length;
       palActive = palList.length ? 0 : -1;
@@ -543,6 +554,9 @@ const NAV = (() => {
       });
     }
     q1.addEventListener("blur", () => pal.close());
+    addEventListener("resize", () => {
+      if (palOpen) palPlace();
+    });
     D.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         e.stopPropagation();
@@ -570,5 +584,5 @@ const NAV = (() => {
     key: onKey,
     palette: pal,
   };
-  return { start, step, poke, up, turns, back, palette: pal, layoutHash };
+  return { start, step, poke, up, turns, back, palette: pal, layoutHash, say };
 })();

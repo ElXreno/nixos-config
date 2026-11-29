@@ -39,7 +39,7 @@ const HYG_TEXT = {
   orphans: {
     t: "Сироты",
     d: "Актуальные записи без темы, без свежего вектора или, при журнале ходов за 30 суток и больше, ни разу не поданные агенту за 30 суток. Ссылки между записями здесь ни при чём: агент находит записи поиском, векторами и картой тем.",
-    h: "mem topics assign, mem reindex",
+    h: "mem topics auto, mem reindex",
   },
   expired: {
     t: "Срок статуса истёк",
@@ -69,7 +69,7 @@ const HYG_TEXT = {
   scopes: {
     t: "Проекты не в виде владелец/репозиторий",
     d: "Область project:имя без слэша осталась от импорта. Не считается в счётчике.",
-    h: "mem rescope",
+    h: "mem rescope --from project:OLD --to project:owner/repo",
   },
   duplicates: {
     t: "Пары, признанные различными",
@@ -113,6 +113,8 @@ function itemsOf(id) {
   return s ? s.items : [];
 }
 
+let sideQ = "",
+  hygQ = "";
 const facetPass = (n, skip) => nodeVisible(n, skip);
 function renderSide() {
   const cnt = (skip, get) => {
@@ -145,46 +147,76 @@ function renderSide() {
     ch = cnt("host", (n) => (n.hosts.length ? n.hosts : [""]));
   const chips = (m, sel, attr, none) => {
     const all = new Set([...m.keys(), ...sel]);
-    const ks = [...all].sort(
-      (a, b) => (m.get(b) || 0) - (m.get(a) || 0) || a.localeCompare(b),
-    );
-    return ks
-      .map(
+    const ks = [...all]
+      .filter(
         (k) =>
-          `<button class="chip" data-${attr}="${esc(k)}" aria-pressed="${sel.has(k)}" title="${esc(k || none)}"><span class="cl">${esc(k || none)}</span><span class="cc">${m.get(k) || 0}</span></button>`,
+          !sideQ || sel.has(k) || (k || none).toLowerCase().includes(sideQ),
       )
-      .join("");
+      .sort((a, b) => (m.get(b) || 0) - (m.get(a) || 0) || a.localeCompare(b));
+    return {
+      n: ks.filter(Boolean).length,
+      html: ks
+        .map(
+          (k) =>
+            `<button class="chip" data-${attr}="${esc(k)}" aria-pressed="${sel.has(k)}" title="${esc(k || none)}"><span class="cl">${esc(k || none)}</span><span class="cc">${m.get(k) || 0}</span></button>`,
+        )
+        .join(""),
+    };
   };
-  $("#projects").innerHTML = chips(
-    cp,
-    FILTER.projects,
-    "proj",
-    "(без проекта)",
-  );
-  $("#projN").textContent = [...cp.keys()].filter(Boolean).length;
-  $("#hosts").innerHTML = chips(ch, FILTER.hosts, "host", "(любой хост)");
-  $("#hostsN").textContent = [...ch.keys()].filter(Boolean).length;
+  const pOut = chips(cp, FILTER.projects, "proj", "(без проекта)");
+  const pTot = [...cp.keys()].filter(Boolean).length;
+  $("#projects").innerHTML = pOut.html;
+  $("#projN").textContent = sideQ ? `${pOut.n}/${pTot}` : pTot;
+  const hOut = chips(ch, FILTER.hosts, "host", "(любой хост)");
+  const hTot = [...ch.keys()].filter(Boolean).length;
+  $("#hosts").innerHTML = hOut.html;
+  $("#hostsN").textContent = sideQ ? `${hOut.n}/${hTot}` : hTot;
+  const reset = $("#filtersReset");
+  if (reset) reset.classList.toggle("on", !!filtersActive());
   renderTopics();
 }
 function renderTopics() {
-  const tops = TOPICS.slice().sort((a, b) => b.size - a.size);
-  $("#topics").innerHTML = tops
-    .map((t) => {
-      const c = {};
-      let size = 0;
-      for (const m of t.members)
-        if (facetPass(m, "topic")) {
-          c[m.type] = (c[m.type] || 0) + 1;
-          size++;
-        }
+  const active = !!filtersActive();
+  const rows = TOPICS.map((t) => {
+    const c = {};
+    let size = 0;
+    for (const m of t.members)
+      if (facetPass(m, "topic")) {
+        c[m.type] = (c[m.type] || 0) + 1;
+        size++;
+      }
+    return { t, c, size };
+  });
+  const filt = sideQ
+    ? rows.filter(
+        ({ t }) =>
+          S.topicFocus === t.i ||
+          FILTER.topic === t.i ||
+          t.label.toLowerCase().includes(sideQ) ||
+          t.id.toLowerCase().includes(sideQ) ||
+          t.kw.some((w) => w.toLowerCase().includes(sideQ)),
+      )
+    : rows;
+  filt.sort((a, b) =>
+    active ? b.size - a.size || b.t.size - a.t.size : b.t.size - a.t.size,
+  );
+  $("#topics").innerHTML = filt
+    .map(({ t, c, size }) => {
       const mix = TKEYS.filter((k) => c[k])
         .map((k) => `<i style="flex:${c[k]};background:${TYPES[k].c}"></i>`)
         .join("");
       const on = S.topicFocus === t.i || FILTER.topic === t.i;
-      return `<button class="toprow${on ? " on" : ""}${t.id === "" ? " none" : ""}" data-topic="${t.i}" title="${esc(t.kw.join(", "))}"><span class="l1"><span class="tl">${esc(t.label)}</span><span class="tc">${size}</span></span><span class="mix">${mix}</span></button>`;
+      const zero = active && size === 0;
+      return `<button class="toprow${on ? " on" : ""}${zero ? " zero" : ""}${t.id === "" ? " none" : ""}" data-topic="${t.i}" title="${esc(t.kw.join(", "))}"><span class="l1"><span class="tl">${esc(t.label)}</span><span class="tc">${size}</span></span><span class="mix">${mix}</span></button>`;
     })
     .join("");
-  $("#topN").textContent = TOPICS.filter((t) => t.id !== "").length;
+  const tot = active
+    ? rows.filter((r) => r.t.id !== "" && r.size > 0).length
+    : TOPICS.filter((t) => t.id !== "").length;
+  const shown = filt.filter(
+    (r) => r.t.id !== "" && (!active || r.size > 0),
+  ).length;
+  $("#topN").textContent = sideQ ? `${shown}/${tot}` : tot;
 }
 function filtersActive() {
   return (
@@ -212,7 +244,46 @@ function resetFilters() {
   FILTER.projects.clear();
   FILTER.hosts.clear();
   FILTER.topic = null;
+  sideQ = "";
+  const sq = $("#sideQ");
+  if (sq) sq.value = "";
   refilter();
+}
+const sideQEl = $("#sideQ");
+if (sideQEl)
+  sideQEl.addEventListener("input", () => {
+    sideQ = (typeof sideQEl.value === "string" ? sideQEl.value : "")
+      .trim()
+      .toLowerCase();
+    renderSide();
+  });
+function fallbackCopy(text, done) {
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+    done();
+  } catch {}
+}
+function copyText(text, btn) {
+  if (!text) return;
+  const mark = () => {
+    if (NAV.say) NAV.say("Скопировано");
+    if (!btn) return;
+    clearTimeout(btn._ct);
+    btn.classList.add("copied");
+    btn._ct = setTimeout(() => btn.classList.remove("copied"), 1200);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard
+      .writeText(text)
+      .then(mark, () => fallbackCopy(text, mark));
+  } else fallbackCopy(text, mark);
 }
 function toggleIn(set, v) {
   set.has(v) ? set.delete(v) : set.add(v);
@@ -238,9 +309,13 @@ function updateCounts() {
   ]);
   $("#cRecS").title =
     `Видно ${ACTIVE.length} из ${NODES.length} узлов. Логи сгруппированы по файлам; строк в базе ${DATA.rows}.`;
-  $("#cTop").textContent = TOPICS.filter((t) => t.id !== "").length;
+  const allTop = TOPICS.filter((t) => t.id !== "").length;
+  const visTop = TOPICS.filter(
+    (t) => t.id !== "" && t.members.some((m) => !m.hidden),
+  ).length;
+  $("#cTop").textContent = filtersActive() ? visTop : allTop;
   $("#cTopS").title =
-    `Тем в таблице topics: ${TOPICS.filter((t) => t.id !== "").length}; записей без темы: ${(TOPICS.find((t) => t.id === "") || { size: 0 }).size}`;
+    `Видно тем: ${visTop} из ${allTop}; записей без темы: ${(TOPICS.find((t) => t.id === "") || { size: 0 }).size}`;
   $("#cLnk").textContent = fmtN(ALINKS.length);
   $("#cLnkS").title =
     `Связей между видимыми узлами: ${ALINKS.length} из ${LINKS.length}; пары без направления, типы связей в панели записи`;
@@ -253,6 +328,7 @@ function updateCounts() {
 const D = $("#detail");
 const DET = new Map();
 S.histOpen = new Set();
+S.candsOpen = new Set();
 S.resolved = null;
 function loadDetail(n, force) {
   const c = DET.get(n.key);
@@ -443,7 +519,7 @@ function fieldsHtml(n, d) {
     r && r.verify_cmd
       ? `<code>${esc(r.verify_cmd)}</code> ${r.verified_at && !r.verified_at.startsWith("0001") ? "проверена " + esc(dt(r.verified_at)) : '<span class="vec missing">ни разу не запускалась</span>'}`
       : "";
-  return `<div class="kv">${kv("вид", TYPES[n.type].one)}${kv("статус", STATUSES[n.status] || esc(n.status))}${kv("core", n.core ? "да" : "нет")}${kv("версия", "v" + n.ver)}
+  return `<div class="kv">${kv("вид", TYPES[n.type].one)}${kv("статус", own(STATUS_ONE, n.status) || esc(n.status))}${kv("core", n.core ? "да" : "нет")}${kv("версия", "v" + n.ver)}
    ${r ? kv("создана", esc(dt(r.created_at))) + kv("обновлена", esc(dt(r.updated_at))) + kv("действует с", esc(dt(r.valid_from))) + kv("действует до", esc(dt(r.valid_to))) : kv("обновлена", ageStr(n.age) + (n.age >= 1 ? " назад" : ""))}
    ${kv("ttl", n.type === "state" && n.ttl ? n.ttl + " дн." + (d && d.expires ? " до " + esc(dt(d.expires)) : "") : "")}
    ${r ? kv("источник", r.source ? `<span class="mono">${esc(r.source)}</span>` : "") : kv("источник", n.source ? `<span class="mono">${esc(n.source)}</span>` : "")}
@@ -507,14 +583,34 @@ function renderDetail() {
     d && d.triggers.length
       ? `<section><h3>Триггеры инструментов <span>${d.triggers.length}</span></h3>${d.triggers.map((x) => `<div class="trg"><span class="tier tool">${esc(x.tool)}</span><code>${esc(x.regex)}</code>${x.ok ? "" : `<span class="warn-t d">${esc(x.error)}</span>`}</div>`).join("")}</section>`
       : "";
-  D.innerHTML = `<div class="d-key">${esc(n.key)}</div><p class="d-sum">${esc(n.summary.replace(/`/g, ""))}</p>
+  const revealLabel = S.tab !== "graph" ? "Показать на графе" : "Приблизить";
+  const cli = [
+    ["mem get", `mem get ${n.key}`],
+    ...(n.status === "expired" || n.open
+      ? [["mem verify", `mem verify ${n.key}`]]
+      : []),
+    ...(n.status === "current"
+      ? [["mem edit", `mem edit ${n.key} --old "" --new ""`]]
+      : []),
+    ...(n.status === "current" || n.status === "expired"
+      ? [["mem retire", `mem retire ${n.key} --why ""`]]
+      : []),
+  ];
+  const cliHtml = `<div class="cli-row">${cli
+    .map(
+      ([lbl, cmd]) =>
+        `<button class="cli-btn" data-copy="${esc(cmd)}" title="Скопировать: ${esc(cmd)}">${esc(lbl)}</button>`,
+    )
+    .join("")}</div>`;
+  D.innerHTML = `<div class="d-head"><div class="d-key">${esc(n.key)}</div><div class="d-hact"><button class="d-hbtn" data-copy="${esc(n.key)}" title="Скопировать ключ (c)" aria-label="Скопировать ключ"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9"/><path d="M11 5V2H2v9h3"/></svg></button><button class="d-hbtn" data-reveal="${n.id}" title="${revealLabel}" aria-label="${revealLabel}">◎</button><button class="d-hbtn" data-clear title="Снять выбор (Esc)" aria-label="Снять выбор">✕</button></div></div><p class="d-sum">${esc(n.summary.replace(/`/g, ""))}</p>
   <div class="d-meta"><span class="ty"><span class="dot" style="--c:${TYPES[n.type].c}"></span>${TYPES[n.type].one}</span><button class="linkbtn" data-topic="${t.i}">${esc(t.label)}</button><span>обновлена ${ageStr(n.age)}${n.age >= 1 ? " назад" : ""}</span><span class="mono">v${n.ver}</span></div>
   ${flags.length ? `<div class="flags">${flags.join("")}</div>` : ""}
+  ${cliHtml}
   ${c && c.err ? `<p class="vnote">Не удалось загрузить подробности: ${esc(c.err)}</p>` : ""}
   ${renderResolved()}
   ${succ ? `<section><h3>Заменена записью</h3>${recRow(succ)}</section>` : n.status === "superseded" ? `<section><h3>Заменена</h3>${empty("Преемник не указан")}</section>` : ""}
   <section><h3>Поля</h3>${fieldsHtml(n, d)}</section>
-  <section><h3>Текст</h3><div class="d-text">${d && d.record.body != null ? richText(n, d.record.body, refs) : empty("Загрузка...")}</div></section>
+  <section><h3>Текст${d && d.record.body != null ? `<button class="linkbtn copy-link" data-copy="__body__" title="Скопировать текст записи">копировать</button>` : ""}</h3><div class="d-text">${d && d.record.body != null ? richText(n, d.record.body, refs) : empty("Загрузка...")}</div></section>
   ${trig}
   <section><h3>Связи <span>${d ? d.links.length : ""}</span></h3>${linksHtml(n, d)}</section>
   <section><h3>История версий</h3>${histHtml(n, d)}</section>
@@ -599,10 +695,13 @@ function crumbHtml() {
   }
   if (S.selected) {
     const n = S.selected;
+    const ego = n.deg
+      ? `<span class="ego" title="Глубина связей ([ и ])">${[1, 2, 3].map((d) => `<button class="ebtn" data-ego="${d}" aria-pressed="${EGO === d}">${d}</button>`).join("")}</span>`
+      : "";
     parts.push(
       map,
       tcrumb(TOPICS[n.topic]),
-      `<span class="cur mono">${esc(n.key)}</span>${EGO > 1 ? `<em class="cnt">глубина ${EGO}</em>` : ""}`,
+      `<span class="cur mono">${esc(n.key)}</span>${ego}`,
     );
     return parts.join('<i class="sep">›</i>');
   }
@@ -752,6 +851,13 @@ function renderSctl() {
       redoSearch();
     };
 }
+const clipWord = (s, n) => {
+  const t = str(s).trim().replace(/\s+/g, " ");
+  if (t.length <= n) return t;
+  const cut = t.slice(0, n);
+  const sp = cut.lastIndexOf(" ");
+  return (sp > n * 0.5 ? cut.slice(0, sp) : cut).trimEnd() + "...";
+};
 function renderExamples() {
   const topics = TOPICS.filter((t) => t.id !== "")
     .sort((a, b) => b.size - a.size)
@@ -762,24 +868,28 @@ function renderExamples() {
   for (let i = TURNS.length - 1; i >= 0 && recent.length < 5; i--) {
     const T = TURNS[i];
     if (T.kind !== "prompt" || T.status === "skipped" || !T.prompt) continue;
-    const p = T.prompt.slice(0, 48);
-    if (!seen.has(p)) {
-      seen.add(p);
-      recent.push(p);
+    const raw = T.prompt.trim().replace(/\s+/g, " ");
+    const label = clipWord(raw, 48);
+    if (!seen.has(label)) {
+      seen.add(label);
+      recent.push({ label, q: raw.slice(0, 140) });
     }
   }
-  $("#examples").innerHTML =
+  const ex = $("#examples");
+  ex.classList.add("grouped");
+  ex.innerHTML =
     (recent.length
-      ? `<span class="exh">недавние запросы</span>` +
-        recent
-          .map((x) => `<button data-ex="${esc(x)}">${esc(x)}</button>`)
-          .join("")
+      ? `<div class="ex-row"><span class="exh">недавние запросы</span>${recent
+          .map(
+            (x) =>
+              `<button data-ex="${esc(x.q)}" title="${esc(x.q)}">${esc(x.label)}</button>`,
+          )
+          .join("")}</div>`
       : "") +
     (topics.length
-      ? `<span class="exh">темы</span>` +
-        topics
+      ? `<div class="ex-row"><span class="exh">темы</span>${topics
           .map((x) => `<button data-ex="${esc(x)}">${esc(x)}</button>`)
-          .join("")
+          .join("")}</div>`
       : "");
 }
 const bar = (label, v, text, title, ticks) =>
@@ -882,7 +992,7 @@ function renderResults(q, st, res) {
       .map(({ n, h }) =>
         n
           ? `<button class="res" data-id="${n.id}">
-    <span><span class="k"><span class="dot" style="--c:${n.color}"></span><span>${hilite(n.key, st)}</span>${n.core ? '<span class="tier core">core</span>' : ""}${n.dangerous ? '<span class="warn-t d">опасная</span>' : ""}${n.status !== "current" ? `<span class="warn-t o">${esc(STATUSES[n.status] || n.status)}</span>` : ""}</span><span class="s" style="display:block">${hilite(n.summary.replace(/`/g, ""), st)}</span>
+    <span><span class="k"><span class="dot" style="--c:${n.color}"></span><span>${hilite(n.key, st)}</span>${n.core ? '<span class="tier core">core</span>' : ""}${n.dangerous ? '<span class="warn-t d">опасная</span>' : ""}${n.status !== "current" ? `<span class="warn-t o">${esc(own(STATUS_ONE, n.status) || n.status)}</span>` : ""}</span><span class="s" style="display:block">${hilite(n.summary.replace(/`/g, ""), st)}</span>
     ${h.snippet && h.hit !== n.key ? `<span class="t" style="display:block">${hilite(h.snippet, st)}</span>` : ""}
     <span class="t" style="display:block">${TYPES[n.type].one}, ${esc(TOPICS[n.topic].label)}, ${ageStr(n.age)}</span></span>
     <span class="bars">${hitBars(h)}</span></button>`
@@ -900,6 +1010,7 @@ function searchUrl(q) {
   });
   if (SQ.rerank) p.set("rerank", "1");
   for (const k of SQ.kinds) p.append("kind", k);
+  if (SQ.logs && SQ.kinds.size) p.append("kind", "log");
   if (SQ.project) p.set("project", SQ.project);
   return "/api/search?" + p;
 }
@@ -948,6 +1059,9 @@ function runSearch(q) {
       '<div class="empty">Введите слова или вопрос. Режимы вектор и гибрид идут через эмбеддер, реранкер переоценивает первые результаты; если сервис недоступен, поиск откатится на слова с пометкой.</div>';
     return;
   }
+  if (!lastSearch) {
+    box.innerHTML = '<div class="empty">Поиск...</div>';
+  }
   searchTimer = setTimeout(
     () => {
       fetchSearch(q).catch((e) => {
@@ -965,14 +1079,28 @@ function redoSearch() {
 }
 const q1 = $("#q"),
   q2 = $("#q2");
+const syncSearchClass = () => {
+  const box = $(".search");
+  if (box) box.classList.toggle("has-val", !!q1.value.trim());
+};
 q1.addEventListener("input", () => {
   q2.value = q1.value;
+  syncSearchClass();
   if (S.tab === "graph") NAV.palette.open();
   else if (S.tab !== "search") setTab("search");
   runSearch(q1.value);
 });
+q1.addEventListener("focus", () => {
+  if (S.tab === "graph" && q1.value.trim()) {
+    NAV.palette.open();
+    if (lastSearch && lastSearch.q === q1.value)
+      NAV.palette.results(lastSearch);
+    else runSearch(q1.value);
+  }
+});
 q2.addEventListener("input", () => {
   q1.value = q2.value;
+  syncSearchClass();
   runSearch(q2.value);
 });
 q1.addEventListener("keydown", (e) => {
@@ -1099,8 +1227,35 @@ function firedHtml(T) {
 }
 function candHtml(T) {
   if (!T.reranked.length) return "";
-  return `<details class="cands"><summary>Кандидаты реранкера (${T.reranked.length})</summary>${T.reranked.map((x) => `<div class="cand"><span class="k">${esc(x.key)}</span><span class="sc">cos ${x.cos == null ? "-" : x.cos.toFixed(3)}</span><span class="sc rr">r ${x.rr == null ? "-" : x.rr.toFixed(3)}</span></div>`).join("")}</details>`;
+  const open = S.candsOpen.has(T.id || String(T.n)) ? " open" : "";
+  return `<details class="cands" id="cand-${T.n}"${open}><summary>Кандидаты реранкера (${T.reranked.length})</summary>${T.reranked.map((x) => `<div class="cand"><span class="k">${esc(x.key)}</span><span class="sc">cos ${x.cos == null ? "-" : x.cos.toFixed(3)}</span><span class="sc rr">r ${x.rr == null ? "-" : x.rr.toFixed(3)}</span></div>`).join("")}</details>`;
 }
+$("#feed").addEventListener(
+  "toggle",
+  (e) => {
+    const d = e.target;
+    if (!d || !d.id || !d.id.startsWith("cand-")) return;
+    const tn = +d.id.slice(5);
+    const T = TURNS.find((x) => x.n === tn);
+    const key = (T && T.id) || String(tn);
+    if (d.open) S.candsOpen.add(key);
+    else S.candsOpen.delete(key);
+  },
+  true,
+);
+$("#turns").addEventListener(
+  "wheel",
+  (e) => {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      const el = e.currentTarget;
+      if (el.scrollWidth > el.clientWidth) {
+        e.preventDefault();
+        el.scrollLeft += e.deltaY;
+      }
+    }
+  },
+  { passive: false },
+);
 let turnSkipped = 0;
 function renderFeed() {
   const lead = $("#feedLead");
@@ -1406,20 +1561,45 @@ function hygRow(id, it) {
   const n = BYKEY.get(it.k);
   if (it.t === "scope")
     return `<div class="rrow nog"><span class="dot" style="--c:var(--mute1)"></span><span class="k">${esc(it.k)}</span><span class="s">${esc(it.d)} ${plural(+it.d, ["запись", "записи", "записей"])}</span></div>`;
+  if (id === "broken") {
+    const brk = `<span class="brk-arrow">&rarr;</span><span class="brk" title="${esc(it.d)}">${esc(it.d)}</span>`;
+    return n
+      ? `<button class="rrow brk-row" data-id="${n.id}"><span class="dot" style="--c:${n.color}"></span><span class="k" title="${esc(n.summary.replace(/`/g, ""))}">${esc(n.key)}</span>${brk}</button>`
+      : `<div class="rrow nog brk-row"><span class="dot" style="--c:var(--mute1)"></span><span class="k">${esc(it.k)}</span>${brk}</div>`;
+  }
+  const redundantVerify =
+    (id === "expired" || id === "verify") && it.d === "mem verify " + it.k;
   const extra =
-    id === "broken"
-      ? `<span class="brk" style="white-space:nowrap">${esc(it.d)}</span>`
-      : id === "orphans"
-        ? arr(it.w)
-            .map(
-              (w) =>
-                `<span class="warn-t o">${esc(own(REASON, w) || w)}</span>`,
-            )
-            .join("")
-        : it.d
-          ? `<span class="sc">${esc(it.d)}</span>`
-          : "";
+    id === "orphans"
+      ? arr(it.w)
+          .map(
+            (w) => `<span class="warn-t o">${esc(own(REASON, w) || w)}</span>`,
+          )
+          .join("")
+      : it.d && !redundantVerify
+        ? `<span class="sc">${esc(it.d)}</span>`
+        : "";
   return n ? recRow(n, extra) : nogRow(it.k, "нет в графе", extra);
+}
+let hygSig = "";
+const hygQEl = $("#hygQ");
+if (hygQEl)
+  hygQEl.addEventListener("input", () => {
+    hygQ = (typeof hygQEl.value === "string" ? hygQEl.value : "")
+      .trim()
+      .toLowerCase();
+    renderHyg();
+  });
+function matchHyg(it) {
+  if (!hygQ) return true;
+  if (str(it.k).toLowerCase().includes(hygQ)) return true;
+  if (str(it.d).toLowerCase().includes(hygQ)) return true;
+  const n = BYKEY.get(it.k);
+  if (!n) return false;
+  return (
+    n.summary.toLowerCase().includes(hygQ) ||
+    n.scopes.some((s) => s.toLowerCase().includes(hygQ))
+  );
 }
 function renderHyg() {
   const lead = $("#hygLead");
@@ -1428,26 +1608,41 @@ function renderHyg() {
     $("#hyg").innerHTML = "";
     return;
   }
+  const scrolls = new Map();
+  const prevBox = $("#hyg");
+  if (prevBox && prevBox.querySelectorAll) {
+    for (const el of prevBox.querySelectorAll(".hsec .list")) {
+      if (el.id && el.scrollTop) scrolls.set(el.id, el.scrollTop);
+    }
+  }
   const sv = HYG.surfaced;
   lead.textContent = `В счётчик идут только записи, с которыми можно что-то сделать: ${HYG.count} ${plural(HYG.count, ["запись", "записи", "записей"])}. Заменённые, история правок, очередь проверки и пары «различны» показаны, но не считаются.${sv.applied ? "" : ` Признак «не подавалась 30 сут.» ещё не применяется: журнал ходов покрывает ${sv.covered_days} из ${sv.window_days} сут.`}`;
-  const secs = HYG.sections
-    .map((s) => {
-      const meta = own(HYG_TEXT, s.id) || { t: esc(s.id), d: "", h: "" };
-      const items = s.items.filter((it) => {
-        const n = BYKEY.get(it.k);
-        return it.t === "scope" || !n || !n.hidden || !filtersActive();
-      });
-      const hid = s.items.length - items.length;
-      return `<div class="hsec"><h2>${meta.t}<b class="${s.items.length && s.counted ? "" : "ok"}">${s.items.length}</b>${s.counted ? "" : '<span class="nc">не считается</span>'}</h2><p>${meta.d}${meta.h ? ` <code>${esc(meta.h)}</code>` : ""}${hid ? ` Скрыто фильтрами: ${hid}.` : ""}</p><div class="list">${
+  const secParts = [];
+  for (const s of HYG.sections) {
+    const meta = own(HYG_TEXT, s.id) || { t: esc(s.id), d: "", h: "" };
+    const byFacet = s.items.filter((it) => {
+      const n = BYKEY.get(it.k);
+      return it.t === "scope" || !n || !n.hidden || !filtersActive();
+    });
+    const items = hygQ ? byFacet.filter(matchHyg) : byFacet;
+    if (hygQ && !items.length) continue;
+    const hid = s.items.length - byFacet.length;
+    const badge = hygQ ? `${items.length}/${s.items.length}` : s.items.length;
+    secParts.push(
+      `<div class="hsec"><h2>${meta.t}<b class="${s.items.length && s.counted ? "" : "ok"}">${badge}</b>${s.counted ? "" : '<span class="nc">не считается</span>'}</h2><p>${meta.d}${meta.h ? ` <code>${esc(meta.h)}</code>` : ""}${hid ? ` Скрыто фильтрами: ${hid}.` : ""}</p><div class="list" id="hl-${esc(s.id)}">${
         items
           .slice(0, 400)
           .map((it) => hygRow(s.id, it))
           .join("") || '<div class="empty">Чисто</div>'
-      }${items.length > 400 ? `<div class="empty">и ещё ${items.length - 400}</div>` : ""}</div></div>`;
-    })
-    .join("");
-  const imp = HYG.imports.length
-    ? `<div class="hsec wide"><h2>Импорты по проектам</h2><p>Сколько записей проекта уже получили тему. Работа очереди дистилляции: записи без темы остаются сиротами.</p><div class="imp">${HYG.imports
+      }${items.length > 400 ? `<div class="empty">и ещё ${items.length - 400}</div>` : ""}</div></div>`,
+    );
+  }
+  const secs = secParts.join("");
+  const impRows = hygQ
+    ? HYG.imports.filter((r) => str(r.project).toLowerCase().includes(hygQ))
+    : HYG.imports;
+  const imp = impRows.length
+    ? `<div class="hsec wide"><h2>Импорты по проектам</h2><p>Сколько записей проекта уже получили тему. Работа очереди дистилляции: записи без темы остаются сиротами.</p><div class="imp">${impRows
         .map((r) => {
           const tot = r.records + r.logs;
           const done = tot ? (tot - r.untopiced) / tot : 1;
@@ -1455,12 +1650,22 @@ function renderHyg() {
         })
         .join("")}</div></div>`
     : "";
-  $("#hyg").innerHTML = secs + imp;
+  prevBox.innerHTML =
+    secs + imp || '<div class="empty">По фильтру ничего не нашлось</div>';
+  if (scrolls.size && prevBox.querySelectorAll) {
+    for (const [id, top] of scrolls) {
+      const el = $("#" + id, prevBox);
+      if (el) el.scrollTop = top;
+    }
+  }
   $("#hygN").textContent = HYG.count;
 }
 function refreshHyg() {
   jget("/api/hygiene")
     .then((h) => {
+      const sig = JSON.stringify(h);
+      if (sig === hygSig && HYG) return;
+      hygSig = sig;
       HYG = h;
       renderHyg();
       updateCounts();
@@ -1479,43 +1684,49 @@ function latRows(h) {
   return Object.entries(h.latency)
     .map(
       ([k, l]) =>
-        `<tr><td>${esc(k.replace("_ms", ""))}</td><td>${l.n}</td><td>${l.p50}</td><td>${l.p90}</td><td>${l.p99}</td><td>${l.max}</td></tr>`,
+        `<tr><td>${esc(k.replace("_ms", ""))}</td><td class="num">${l.n}</td><td class="num">${l.p50}</td><td class="num">${l.p90}</td><td class="num">${l.p99}</td><td class="num">${l.max}</td></tr>`,
     )
     .join("");
 }
 function histSvg(h, gates, label) {
   const max = Math.max(1, ...h.counts);
   const n = h.counts.length;
-  const w = 100 / n;
+  const W = 240,
+    H = 80,
+    w = W / n;
   const bars = h.counts
     .map(
       (c, i) =>
-        `<rect x="${i * w + 0.6}" y="${40 - (c / max) * 38}" width="${w - 1.2}" height="${(c / max) * 38}" fill="var(--fact)"><title>${esc(h.edges[i])} - ${esc(h.edges[i + 1] > 1 ? 1 : h.edges[i + 1])}: ${c}</title></rect>`,
+        `<rect x="${(i * w + 1.5).toFixed(1)}" y="${(H - 4 - (c / max) * (H - 8)).toFixed(1)}" width="${Math.max(1, w - 3).toFixed(1)}" height="${((c / max) * (H - 8)).toFixed(1)}" fill="var(--fact)"><title>${esc(h.edges[i])} - ${esc(h.edges[i + 1] > 1 ? 1 : h.edges[i + 1])}: ${c}</title></rect>`,
     )
     .join("");
   const lines = gates
     .map((g) => {
       const i = h.edges.findIndex((e, j) => g >= e && g < h.edges[j + 1]);
       const x =
-        i < 0
-          ? 100
-          : (i + (g - h.edges[i]) / (h.edges[i + 1] - h.edges[i])) * w;
-      return `<line x1="${x}" x2="${x}" y1="0" y2="40" stroke="var(--live)" stroke-dasharray="2 2" stroke-width=".6"/>`;
+        i < 0 ? W : (i + (g - h.edges[i]) / (h.edges[i + 1] - h.edges[i])) * w;
+      return `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="2" y2="${H - 4}" stroke="var(--live)" stroke-dasharray="3 3" stroke-width="1.2"/>`;
     })
     .join("");
-  return `<div class="hist"><h4>${label}</h4><svg viewBox="0 0 100 42" preserveAspectRatio="none">${bars}${lines}</svg><div class="hx"><span>${h.edges[0]}</span><span>${h.edges[Math.floor(n / 2)]}</span><span>1</span></div><div class="hn">${h.counts.reduce((a, b) => a + b, 0)} значений</div></div>`;
+  return `<div class="hist"><h4>${label}</h4><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bars}${lines}</svg><div class="hx"><span>${h.edges[0]}</span><span>${h.edges[Math.floor(n / 2)]}</span><span>1</span></div><div class="hn">${h.counts.reduce((a, b) => a + b, 0)} значений</div></div>`;
 }
 function sweepHtml(sw) {
   if (!arr(sw).length) return "";
-  return `<h2 class="h2">Что дал бы другой порог косинуса</h2><p class="lead">Сколько косинусов из журнала не ниже порога: поданные записи, указатели и теневой пул. Сравните с действующим порогом ${GATES.cos}.</p><table class="tbl"><thead><tr><th>порог</th><th>поданные</th><th>указатели</th><th>теневой пул</th></tr></thead><tbody>${sw.map((r) => `<tr${Math.abs(r.t - GATES.cos) < 1e-9 ? ' class="cur"' : ""}><td>${esc(f3(r.t))}</td><td>${r.strong | 0}</td><td>${r.pointer | 0}</td><td>${r.shadow | 0}</td></tr>`).join("")}</tbody></table>`;
+  return `<h2 class="h2">Что дал бы другой порог косинуса</h2><p class="lead">Сколько косинусов из журнала не ниже порога: поданные записи, указатели и теневой пул. Сравните с действующим порогом ${GATES.cos}.</p><table class="tbl compact"><thead><tr><th class="num">порог</th><th class="num">поданные</th><th class="num">указатели</th><th class="num">теневой пул</th></tr></thead><tbody>${sw.map((r) => `<tr${Math.abs(r.t - GATES.cos) < 1e-9 ? ' class="cur"' : ""}><td class="num">${esc(f3(r.t))}</td><td class="num">${r.strong | 0}</td><td class="num">${r.pointer | 0}</td><td class="num">${r.shadow | 0}</td></tr>`).join("")}</tbody></table>`;
 }
+let svcSig = "";
 function renderHealth(h) {
   HEALTH = h;
   GATES.cos = h.gates.cos;
   GATES.rerank_text = h.gates.rerank_text;
   GATES.rerank_pointer = h.gates.rerank_pointer;
   renderSvc();
-  renderSctl();
+  const nextSvc =
+    (svcOk("embedder") ? "1" : "0") + (svcOk("reranker") ? "1" : "0");
+  if (nextSvc !== svcSig || !$("#sctl").innerHTML) {
+    svcSig = nextSvc;
+    renderSctl();
+  }
   const v = h.vectors,
     hk = h.hook,
     cal = h.calibration;
@@ -1534,7 +1745,7 @@ function renderHealth(h) {
    )
      .map(([k, c]) => esc(k) + " " + c)
      .join(", ")}</p></div></div>
-   <h2 class="h2">Латентность хука, мс</h2><table class="tbl"><thead><tr><th></th><th>n</th><th>p50</th><th>p90</th><th>p99</th><th>max</th></tr></thead><tbody>${latRows(hk)}</tbody></table>
+   <h2 class="h2">Латентность хука, мс</h2><table class="tbl compact"><thead><tr><th></th><th class="num">n</th><th class="num">p50</th><th class="num">p90</th><th class="num">p99</th><th class="num">max</th></tr></thead><tbody>${latRows(hk)}</tbody></table>
    <h2 class="h2">Счётчики исходов эмбеддера</h2><div class="ctr">${
      Object.entries(h.counters)
        .map(([k, c]) => `<span><b>${c}</b> ${esc(k)}</span>`)
@@ -1570,13 +1781,17 @@ function renderCore(c) {
   const projects = [...new Set(NODES.flatMap((n) => n.projects))].sort(),
     hosts = [...new Set(NODES.flatMap((n) => n.hosts))].sort();
   $("#core").innerHTML =
-    `<div class="coreb"><div class="bar big"><i style="width:${clamp(c.size / c.budget, 0, 1) * 100}%;background:${over ? "var(--danger)" : "var(--fact)"}"></i></div><p>memory-core.md: ${c.size} из ${c.budget} симв${over ? ' <b class="bad">бюджет превышен</b>' : ""}. Записи не из global подаются хуком отдельно с бюджетом сессии.</p></div>
+    `<div class="coreb"><div class="bar big"><i style="width:${clamp(c.size / c.budget, 0, 1) * 100}%;background:${over ? "var(--danger)" : "var(--fact)"}"></i></div><p>memory-core.md: ${c.size} из ${c.budget} симв.${over ? ' <b class="bad">бюджет превышен</b>' : ""} Записи не из global подаются хуком отдельно с бюджетом сессии.</p></div>
    <div class="sctl"><label class="sel">проект <select id="cproj"><option value="">все</option>${projects.map((p) => `<option value="${esc(p)}"${CORE_Q.project === p ? " selected" : ""}>${esc(p)}</option>`).join("")}</select></label>
    <label class="sel">хост <select id="chost"><option value="">все</option>${hosts.map((p) => `<option value="${esc(p)}"${CORE_Q.host === p ? " selected" : ""}>${esc(p)}</option>`).join("")}</select></label></div>
    <table class="tbl"><thead><tr><th>запись</th><th>вид</th><th>симв.</th><th>файл</th><th>области</th><th>обновлена</th></tr></thead><tbody>${c.records
      .map((r) => {
        const n = BYKEY.get(r.key);
-       return `<tr><td>${n ? `<button class="linkbtn" data-id="${n.id}">${esc(r.key)}</button>` : esc(r.key)}<div class="mute">${esc(r.title)}</div></td><td>${esc(r.kind)}</td><td><span class="mini-bar"><i style="width:${clamp(r.chars / 400, 0, 1) * 100}%"></i></span> ${r.chars}</td><td>${r.in_file ? "да" : "нет"}</td><td>${r.scopes.map(scopeChip).join("")}</td><td>${esc(dt(r.as_of))}</td></tr>`;
+       const tk = own(TYPES, r.kind);
+       const kindCell = tk
+         ? `<span class="ty-cell"><span class="dot" style="--c:${tk.c}"></span>${tk.one}</span>`
+         : esc(r.kind);
+       return `<tr><td>${n ? `<button class="linkbtn" data-id="${n.id}">${esc(r.key)}</button>` : esc(r.key)}<div class="mute">${esc(r.title)}</div></td><td>${kindCell}</td><td class="nowrap"><span class="chars-cell"><span class="mini-bar"><i style="width:${clamp(r.chars / 400, 0, 1) * 100}%"></i></span>${r.chars}</span></td><td class="nowrap">${r.in_file ? "да" : "нет"}</td><td><div class="scopes">${r.scopes.map(scopeChip).join("")}</div></td><td class="nowrap">${esc(dt(r.as_of))}</td></tr>`;
      })
      .join("")}</tbody></table>`;
   const cp = $("#cproj"),
@@ -1716,9 +1931,28 @@ document.addEventListener("visibilitychange", () => {
 
 document.addEventListener("click", (e) => {
   const el = e.target.closest(
-    "[data-crumb],[data-id],[data-topic],[data-turn],[data-ex],[data-reveal],[data-clear],[data-tabgo],[data-session],[data-ref],[data-clearref],[data-hist],[data-fproj],[data-fhost],[data-reset-filters],[data-morefeed]",
+    "[data-crumb],[data-id],[data-topic],[data-turn],[data-ex],[data-reveal],[data-clear],[data-tabgo],[data-session],[data-ref],[data-clearref],[data-hist],[data-fproj],[data-fhost],[data-reset-filters],[data-morefeed],[data-copy],[data-ego]",
   );
   if (!el) return;
+  if (el.dataset.copy != null) {
+    let txt = el.dataset.copy;
+    if (txt === "__body__") {
+      const c = S.selected && DET.get(S.selected.key);
+      txt = c && c.data && c.data.record ? c.data.record.body : "";
+    }
+    copyText(txt, el);
+    return;
+  }
+  if (el.dataset.ego != null) {
+    const v = +el.dataset.ego;
+    if (v >= 1 && v <= 3 && v !== EGO) {
+      EGO = v;
+      renderChip();
+      GFX.invalidate();
+      NAV.say("Глубина " + EGO);
+    }
+    return;
+  }
   if (el.dataset.crumb != null) {
     if (el.dataset.crumb === "map") {
       clearFocus();
@@ -1762,12 +1996,23 @@ document.addEventListener("click", (e) => {
     return;
   }
   if (el.dataset.fproj != null) {
+    if (el.closest("#core")) {
+      CORE_Q.project =
+        CORE_Q.project === el.dataset.fproj ? "" : el.dataset.fproj;
+      refreshCore();
+      return;
+    }
     FILTER.projects.clear();
     FILTER.projects.add(el.dataset.fproj);
     refilter();
     return;
   }
   if (el.dataset.fhost != null) {
+    if (el.closest("#core")) {
+      CORE_Q.host = CORE_Q.host === el.dataset.fhost ? "" : el.dataset.fhost;
+      refreshCore();
+      return;
+    }
     FILTER.hosts.clear();
     FILTER.hosts.add(el.dataset.fhost);
     refilter();
@@ -1788,6 +2033,7 @@ document.addEventListener("click", (e) => {
   }
   if (el.dataset.ex) {
     q1.value = q2.value = el.dataset.ex;
+    syncSearchClass();
     runSearch(el.dataset.ex);
     return;
   }
@@ -1806,18 +2052,34 @@ document.addEventListener("click", (e) => {
     return;
   }
 });
+const TAB_KEYS = ["graph", "search", "feed", "hyg", "health", "core"];
+function toggleHelp(force) {
+  const h = $("#help");
+  if (!h) return;
+  const open = force != null ? force : h.hidden;
+  h.hidden = !open;
+}
+const helpBtn = $("#helpBtn"),
+  helpX = $("#helpX"),
+  helpBg = $("#help");
+if (helpBtn) helpBtn.onclick = () => toggleHelp();
+if (helpX) helpX.onclick = () => toggleHelp(false);
+if (helpBg)
+  helpBg.addEventListener("click", (e) => {
+    if (e.target === helpBg) toggleHelp(false);
+  });
 document.addEventListener("keydown", (e) => {
-  const inField = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-  if (e.key === "/" && !inField) {
-    e.preventDefault();
-    q1.focus();
-    q1.select();
-    return;
-  }
+  const tag = (document.activeElement && document.activeElement.tagName) || "";
+  const inField = /INPUT|TEXTAREA|SELECT/.test(tag);
   if (e.key === "Escape") {
+    if (helpBg && !helpBg.hidden) {
+      toggleHelp(false);
+      return;
+    }
     if (inField) {
       NAV.palette.close();
-      document.activeElement.blur();
+      if (document.activeElement && document.activeElement.blur)
+        document.activeElement.blur();
       return;
     }
     if ($("#side").classList.contains("open")) {
@@ -1825,8 +2087,33 @@ document.addEventListener("keydown", (e) => {
       return;
     }
     NAV.up();
+    return;
   }
-  if (inField) return;
+  if (inField || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "?") {
+    e.preventDefault();
+    toggleHelp();
+    return;
+  }
+  if (helpBg && !helpBg.hidden) return;
+  if (e.key === "/") {
+    e.preventDefault();
+    q1.focus();
+    q1.select();
+    return;
+  }
+  if (e.key >= "1" && e.key <= "6") {
+    setTab(TAB_KEYS[+e.key - 1]);
+    return;
+  }
+  if (e.key === "c" && S.selected) {
+    const sel = window.getSelection && String(window.getSelection());
+    if (!sel) {
+      e.preventDefault();
+      copyText(S.selected.key, $("#detail .d-hbtn[data-copy]"));
+    }
+    return;
+  }
   if (e.key === "f" && S.tab === "graph") fitView();
 });
 function closeDrawer() {
@@ -1897,6 +2184,25 @@ ingestGraph(window.__MEMDATA, true);
     side = document.querySelector(".side"),
     det = document.querySelector(".detail");
   const lim = { lw: [180, 560], rw: [300, 1400] };
+  const MIN_CENTER = 320;
+  const maxFor = (k) => {
+    const other = k === "lw" ? det : side;
+    const ow =
+      other && other.offsetParent ? other.getBoundingClientRect().width : 0;
+    return Math.max(
+      lim[k][0],
+      Math.min(lim[k][1], innerWidth - ow - MIN_CENTER),
+    );
+  };
+  const clampPanels = () => {
+    if (innerWidth <= 900) return;
+    for (const k of ["lw", "rw"]) {
+      const cur = parseInt(b.style.getPropertyValue("--" + k));
+      if (!cur) continue;
+      const hi = maxFor(k);
+      if (cur > hi) b.style.setProperty("--" + k, Math.round(hi) + "px");
+    }
+  };
   const mk = (k) => {
     const s = document.createElement("div");
     s.className = "split";
@@ -1908,10 +2214,12 @@ ingestGraph(window.__MEMDATA, true);
   const sl = mk("lw"),
     sr = mk("rw");
   const place = () => {
-    sl.style.display = side && side.offsetParent ? "" : "none";
-    sr.style.display = det && det.offsetParent ? "" : "none";
-    if (side) sl.style.left = side.getBoundingClientRect().right + "px";
-    if (det) sr.style.left = det.getBoundingClientRect().left + "px";
+    clampPanels();
+    const wide = innerWidth > 900;
+    sl.style.display = wide && side && side.offsetParent ? "" : "none";
+    sr.style.display = wide && det && det.offsetParent ? "" : "none";
+    if (wide && side) sl.style.left = side.getBoundingClientRect().right + "px";
+    if (wide && det) sr.style.left = det.getBoundingClientRect().left + "px";
   };
   for (const k of ["lw", "rw"]) {
     const v = +localStorage.getItem("mem." + k);
@@ -1931,7 +2239,7 @@ ingestGraph(window.__MEMDATA, true);
         const w = k === "lw" ? ev.clientX : innerWidth - ev.clientX;
         b.style.setProperty(
           "--" + k,
-          Math.round(Math.min(lim[k][1], Math.max(lim[k][0], w))) + "px",
+          Math.round(Math.min(maxFor(k), Math.max(lim[k][0], w))) + "px",
         );
         place();
       };
@@ -1939,11 +2247,13 @@ ingestGraph(window.__MEMDATA, true);
         s.classList.remove("on");
         s.removeEventListener("pointermove", mv);
         s.removeEventListener("pointerup", up);
+        s.removeEventListener("pointercancel", up);
         const v = parseInt(b.style.getPropertyValue("--" + k));
         if (v) localStorage.setItem("mem." + k, v);
       };
       s.addEventListener("pointermove", mv);
       s.addEventListener("pointerup", up);
+      s.addEventListener("pointercancel", up);
     });
     s.addEventListener("dblclick", () => {
       b.style.removeProperty("--" + k);

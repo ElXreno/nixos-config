@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	layoutVersion  = 2
+	layoutVersion  = 3
 	layoutSeed     = 20261108
 	hullBins       = 48
 	topicGap       = 46.0
@@ -278,27 +278,11 @@ func computeFullLayout(in *layoutInput) *layoutData {
 		t.res = topicRadius(capNext(t.cap))
 	}
 	w.placeTopics()
-	var isolated []int
-	conns := make([][]int, len(w.topics))
+	groups := make([][]int, len(w.topics))
 	for ti, t := range w.topics {
-		for _, i := range t.members {
-			if len(in.nodes[i].adj) == 0 {
-				isolated = append(isolated, i)
-			} else {
-				conns[ti] = append(conns[ti], i)
-			}
-		}
+		groups[ti] = t.members
 	}
-	w.relaxAll(conns)
-	w.initGrid()
-	for i := range in.nodes {
-		if w.placed[i] {
-			w.gridAdd(i)
-		}
-	}
-	for _, i := range isolated {
-		w.placeOne(i)
-	}
+	w.relaxAll(groups)
 	d := newLayoutData()
 	for _, t := range w.topics {
 		d.Topics[t.id] = &layoutTopic{X: round1(t.x), Y: round1(t.y), Cap: t.cap, Cap0: t.cap}
@@ -425,6 +409,20 @@ func (w *layoutWork) relaxAll(conns [][]int) {
 
 func equalizeRadii(pos [][2]float64, rmax float64) {
 	n := len(pos)
+	if n == 0 {
+		return
+	}
+	var mx, my float64
+	for k := range pos {
+		mx += pos[k][0]
+		my += pos[k][1]
+	}
+	mx /= float64(n)
+	my /= float64(n)
+	for k := range pos {
+		pos[k][0] -= mx
+		pos[k][1] -= my
+	}
 	order := make([]int, n)
 	rad := make([]float64, n)
 	for k := range pos {
@@ -448,6 +446,11 @@ func (w *layoutWork) relaxTopic(ti int, ids []int) {
 	if n == 0 {
 		return
 	}
+	if n == 1 {
+		w.x[ids[0]], w.y[ids[0]] = round1(t.x), round1(t.y)
+		w.placed[ids[0]] = true
+		return
+	}
 	nodes := w.in.nodes
 	pos := make([][2]float64, n)
 	loc := make(map[int]int, n)
@@ -456,6 +459,73 @@ func (w *layoutWork) relaxTopic(ti int, ids []int) {
 		a := hash01(nodes[i].key, "a") * 2 * math.Pi
 		r := math.Sqrt(hash01(nodes[i].key, "r")) * .8 * t.R
 		pos[k] = [2]float64{math.Cos(a) * r, math.Sin(a) * r}
+	}
+	type vlink struct {
+		a, b int
+		w    float64
+	}
+	var vlinks []vlink
+	sameDeg := make([]int, n)
+	for k, i := range ids {
+		for _, j := range nodes[i].adj {
+			if _, ok := loc[j]; ok {
+				sameDeg[k]++
+			}
+		}
+	}
+	if n <= 600 {
+		seenV := map[[2]int]bool{}
+		for k, i := range ids {
+			if sameDeg[k] > 0 || nodes[i].vec == nil {
+				continue
+			}
+			v := nodes[i].vec
+			type cand struct {
+				c float64
+				l int
+			}
+			var top [3]cand
+			cnt := 0
+			for l, j := range ids {
+				if l == k || len(nodes[j].vec) != len(v) {
+					continue
+				}
+				ov := nodes[j].vec
+				var s float32
+				for q := range v {
+					s += v[q] * ov[q]
+				}
+				c := float64(s)
+				if c < .45 {
+					continue
+				}
+				posIdx := cnt
+				if cnt == len(top) {
+					if c <= top[cnt-1].c {
+						continue
+					}
+					posIdx = cnt - 1
+				} else {
+					cnt++
+				}
+				for posIdx > 0 && top[posIdx-1].c < c {
+					top[posIdx] = top[posIdx-1]
+					posIdx--
+				}
+				top[posIdx] = cand{c, l}
+			}
+			for q := 0; q < cnt; q++ {
+				a, b := k, top[q].l
+				if b < a {
+					a, b = b, a
+				}
+				if seenV[[2]int{a, b}] {
+					continue
+				}
+				seenV[[2]int{a, b}] = true
+				vlinks = append(vlinks, vlink{a, b, top[q].c})
+			}
+		}
 	}
 	type ghost struct {
 		k      int
@@ -490,10 +560,11 @@ func (w *layoutWork) relaxTopic(ti int, ids []int) {
 	disp := make([][2]float64, n)
 	hardR := .99 * t.R
 	softR := .82 * t.R
+	eqR := .92 * math.Min(t.R, topicRadius(max(n, 2))*1.15)
 	for it := 0; it < relaxIters+polishIters; it++ {
 		polish := it >= relaxIters
 		if it == relaxIters {
-			equalizeRadii(pos, .94*t.R)
+			equalizeRadii(pos, eqR)
 		}
 		alpha := math.Max(0, 1-float64(it)/relaxIters)
 		for k := range disp {
@@ -575,6 +646,17 @@ func (w *layoutWork) relaxTopic(ti int, ids []int) {
 				disp[k][1] += dy * s
 				disp[l][0] -= dx * s
 				disp[l][1] -= dy * s
+			}
+		}
+		if !polish {
+			for _, vl := range vlinks {
+				dx, dy := pos[vl.b][0]-pos[vl.a][0], pos[vl.b][1]-pos[vl.a][1]
+				d := math.Hypot(dx, dy) + 1e-9
+				s := .022 * vl.w * (d - springRest*1.2) / d
+				disp[vl.a][0] += dx * s
+				disp[vl.a][1] += dy * s
+				disp[vl.b][0] -= dx * s
+				disp[vl.b][1] -= dy * s
 			}
 		}
 		for k := range pos {

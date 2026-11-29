@@ -36,6 +36,7 @@
   const words = (s, n) => s.split(/\s+/).slice(0, n).join(" ");
   const head = (s) => s.slice(0, KEY_LEN - 3) + "...";
   const middle = (s) => s.slice(0, KEY_LEN - 12) + "..." + s.slice(-9);
+  const visScale = (n) => (n.shape === 2 ? 1.15 : n.shape === 1 ? 1.02 : 0.78);
   const headOf = (label) => {
     const s = base(label),
       colon = s.indexOf(":");
@@ -48,7 +49,13 @@
     }
     if (h.length > 26) {
       const cut = h.split(/\s+and\s+/)[0];
-      h = cut.length >= 8 && cut.length < h.length ? cut : words(h, 3);
+      h =
+        cut.length >= 8 && cut.length < h.length
+          ? cut
+          : words(h, 3).replace(
+              /\s+(?:that|which|for|with|from|into|of|on|in|to|the|a|an)$/i,
+              "",
+            );
     }
     return h;
   };
@@ -323,8 +330,8 @@
       const font = bold ? FONT_B : FONT_K,
         text = clip(n.key),
         w1 = textW(text, font);
-      const shape = n.shape ? 1.35 : 1;
-      const rr = Math.max(n.r * shape, 1.5 / k) * k + (n.dangerous ? 6 : 4);
+      const shape = visScale(n);
+      const rr = Math.max(n.r * shape, 1.5 / k) * k + (n.dangerous ? 5.5 : 3.5);
       if (X + w1 < -20 || X - w1 > W + 20 || Y < -90 || Y > H + 90) return null;
       const lines = [{ text, font, color, w: w1 }];
       let w = w1,
@@ -396,7 +403,7 @@
         tol,
         fit,
         weight: n.deg || 0,
-        halo: 3.5,
+        halo: 4.5,
         key: pri >= 5,
         ring: pri >= 4,
       };
@@ -464,7 +471,8 @@
       const lx = (t.lx == null ? t.ax : t.lx) * k + cam.x,
         ly = (t.ly == null ? t.ay : t.ly) * k + cam.y;
       const gaps = Rs < 90 ? [10, 22, 38] : [5, 14];
-      const lead = [cx, cy, Rs];
+      const hullR = (ang) => G.terrain.radiusAt(t, ang) * k;
+      const lead = [cx, cy, Rs, t, k];
       const sticky =
         cy - Rs < 6 &&
         cy + Rs > 60 &&
@@ -486,11 +494,17 @@
         base: bs,
         own,
       });
-      const dist = (c) =>
-        Math.hypot(
-          Math.max(c.x - cx, 0, cx - c.x - c.w),
-          Math.max(c.y - cy, 0, cy - c.y - c.h),
-        ) - Rs;
+      const dist = (c) => {
+        const mx = c.x + c.w / 2 - cx,
+          my = c.y + c.h / 2 - cy;
+        const hr = hullR(Math.atan2(my, mx));
+        return (
+          Math.hypot(
+            Math.max(c.x - cx, 0, cx - c.x - c.w),
+            Math.max(c.y - cy, 0, cy - c.y - c.h),
+          ) - hr
+        );
+      };
       const cornersIn = (c) => {
         const r = Rs * 0.97;
         return (
@@ -568,7 +582,8 @@
         const g = gaps[gi],
           dx = COS[ai],
           dy = SIN[ai],
-          off = Rs + g + (Math.abs(dx) * v.w) / 2 + (Math.abs(dy) * v.h) / 2;
+          hr = hullR(ANG[ai]),
+          off = hr + g + (Math.abs(dx) * v.w) / 2 + (Math.abs(dy) * v.h) / 2;
         const x = clamp(cx + dx * off - v.w / 2, 4, Math.max(4, W - v.w - 4)),
           y = clamp(cy + dy * off - v.h / 2, 2, Math.max(2, H - v.h - 2));
         const c = box(
@@ -650,7 +665,7 @@
         find,
         cost,
         weight: t.size,
-        halo: 4,
+        halo: 5,
         topic: true,
       };
     };
@@ -909,15 +924,25 @@
                 ...e.c,
                 x: e.c.x + sx,
                 y: e.c.y + sy,
-                lead: l ? [l[0] + sx, l[1] + sy, l[2]] : null,
+                lead: l ? [l[0] + sx, l[1] + sy, l[2], l[3], l[4]] : null,
               };
             }
-            e.c = c;
-            e.px = cam.x;
-            e.py = cam.y;
-            reserve(c.x - 2, c.y - 1, c.x + c.w + 2, c.y + c.h + 1);
-            if (it.key) keys++;
-            continue;
+            if (
+              c &&
+              c.x >= 0 &&
+              c.x + c.w <= W &&
+              c.y >= 0 &&
+              c.y + c.h <= H &&
+              !blocked(c.x, c.y, c.x + c.w, c.y + c.h)
+            ) {
+              e.c = c;
+              e.px = cam.x;
+              e.py = cam.y;
+              e.pk = cam.k;
+              reserve(c.x - 2, c.y - 1, c.x + c.w + 2, c.y + c.h + 1);
+              if (it.key) keys++;
+              continue;
+            }
           } else continue;
         }
         const padNew = e.shown ? 0 : 3;
@@ -970,11 +995,17 @@
           e.c = pick;
           e.px = cam.x;
           e.py = cam.y;
-        } else if (pc && now - e.last <= HOLD) {
+          e.pk = cam.k;
+        } else if (
+          pc &&
+          (!it.topic || !blocked(pc.x, pc.y, pc.x + pc.w, pc.y + pc.h)) &&
+          now - e.last <= HOLD
+        ) {
           e.state = 2;
           e.c = pc;
           e.px = cam.x;
           e.py = cam.y;
+          e.pk = cam.k;
         } else {
           e.shown = false;
           e.state = 0;
@@ -993,6 +1024,14 @@
       let curFont = "";
       for (const [id, e] of ents) {
         const want = e.state && live.has(id) ? 1 : 0;
+        if (
+          !want &&
+          !live.has(id) &&
+          e.pk &&
+          (Math.abs(Math.log(cam.k / e.pk)) > 0.25 ||
+            Math.hypot(cam.x - e.px, cam.y - e.py) > 80)
+        )
+          e.alpha = 0;
         if (e.alpha < want) e.alpha = Math.min(want, e.alpha + dt / FADE);
         else if (e.alpha > want) e.alpha = Math.max(want, e.alpha - dt / FADE);
         if (e.alpha !== want) animating = true;
@@ -1008,8 +1047,7 @@
         const c = e.c;
         if (e.node && want) {
           const n = e.node,
-            rr =
-              Math.max(n.r * (n.shape ? 1.35 : 1), 1.5 / cam.k) * cam.k + 2.6;
+            rr = Math.max(n.r * visScale(n), 1.5 / cam.k) * cam.k + 2.6;
           ctx.globalAlpha = A * 0.6;
           ctx.strokeStyle = C.text2;
           ctx.lineWidth = 1;
@@ -1019,11 +1057,15 @@
           ctx.strokeStyle = C.canvas;
         }
         if (c.lead && want) {
-          const [ox, oy, orr] = c.lead,
+          const ox = c.lead[0],
+            oy = c.lead[1],
             mx = c.x + c.w / 2 - ox,
             my = c.y + c.h / 2 - oy,
             md = Math.hypot(mx, my);
-          if (md > 1) {
+          const orr = c.lead[3]
+            ? G.terrain.radiusAt(c.lead[3], Math.atan2(my, mx)) * c.lead[4]
+            : c.lead[2];
+          if (md > 1 && md > orr) {
             const px = ox + (mx / md) * orr,
               py = oy + (my / md) * orr;
             const qx = clamp(px, c.x, c.x + c.w),
@@ -1060,7 +1102,7 @@
             ctx.font = ln.font;
             curFont = ln.font;
           }
-          ctx.globalAlpha = la * 0.9;
+          ctx.globalAlpha = la * 0.95;
           ctx.lineWidth = e.halo;
           ctx.strokeText(ln.text, x, y);
           ctx.globalAlpha = la;

@@ -163,11 +163,14 @@ const ptr = (e) => {
   return { x: e.clientX - r.left, y: e.clientY - r.top };
 };
 ov.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  if (S.drag) return;
   const p = ptr(e);
   const n = GFX.tickAt(p.x, p.y) ? null : hit(p.x, p.y);
   ov.setPointerCapture(e.pointerId);
   const w = cam.toWorld(p.x, p.y);
   S.drag = {
+    pid: e.pointerId,
     n,
     x: p.x,
     y: p.y,
@@ -186,6 +189,7 @@ ov.addEventListener("pointermove", (e) => {
   const p = ptr(e);
   const D = S.drag;
   if (D) {
+    if (e.pointerId !== D.pid) return;
     if (!D.moved && Math.hypot(p.x - D.x, p.y - D.y) > 3) {
       D.moved = true;
       if (!D.n) autoFit = false;
@@ -219,7 +223,7 @@ ov.addEventListener("pointermove", (e) => {
 });
 function endDrag(e) {
   const D = S.drag;
-  if (!D) return;
+  if (!D || (e && e.pointerId != null && e.pointerId !== D.pid)) return;
   S.drag = null;
   ov.classList.remove("drag");
   GFX.invalidate();
@@ -258,6 +262,7 @@ ov.addEventListener(
   "wheel",
   (e) => {
     e.preventDefault();
+    hideTip();
     const p = ptr(e);
     zoomAt(p.x, p.y, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0017)));
     NAV.poke();
@@ -268,13 +273,17 @@ ov.addEventListener("dblclick", (e) => {
   const p = ptr(e);
   const n = hit(p.x, p.y);
   if (n) camTo(n.x, n.y, Math.max(cam.k, 2.4), undefined, n);
+  else {
+    const t = topicAt(p.x, p.y);
+    if (t) focusTopic(t.i, { force: true });
+  }
 });
 function topicAt(px, py) {
   const w = cam.toWorld(px, py);
   let best = null,
     bd = Infinity;
   for (const t of TOPICS) {
-    if (!(t.R > 0) || !t.members.length) continue;
+    if (!(t.R > 0) || !t.members.some((m) => !m.hidden)) continue;
     const dx = w.x - t.ax,
       dy = w.y - t.ay,
       d = Math.hypot(dx, dy),
@@ -294,6 +303,8 @@ function placeTip(p) {
     y = p.y + 16;
   if (x + tw > cam.W - 8) x = p.x - tw - 16;
   if (y + th > cam.H - 8) y = p.y - th - 16;
+  x = clamp(x, 8, Math.max(8, cam.W - tw - 8));
+  y = clamp(y, 8, Math.max(8, cam.H - th - 8));
   tip.style.left = x + "px";
   tip.style.top = y + "px";
 }
@@ -302,7 +313,12 @@ function showTickTip(tk, p) {
   placeTip(p);
 }
 function showTopicTip(t, p) {
-  tip.innerHTML = `<div class="k">${esc(t.label)}</div><div class="m"><span>${t.size} ${plural(t.size, ["запись", "записи", "записей"])}</span><span>${esc(t.id)}</span></div>`;
+  const vis = t.members.filter((m) => !m.hidden).length;
+  const cnt =
+    vis < t.size
+      ? `${vis} из ${t.size} ${plural(t.size, ["запись", "записи", "записей"])}`
+      : `${t.size} ${plural(t.size, ["запись", "записи", "записей"])}`;
+  tip.innerHTML = `<div class="k">${esc(t.label)}</div><div class="m"><span>${cnt}</span><span>${esc(t.id)}</span></div>`;
   placeTip(p);
 }
 function showTip(n, p) {

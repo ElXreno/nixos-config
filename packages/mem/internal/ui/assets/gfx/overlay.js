@@ -6,6 +6,11 @@
   const FONT_K = '11px "JetBrains Mono", ui-monospace, monospace';
   const DOTS_MS = 5000;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const visR = (n, k) =>
+    Math.max(
+      n.r * (n.shape === 2 ? 1.15 : n.shape === 1 ? 1.02 : 0.78),
+      1.5 / k,
+    ) * k;
   const create = (canvas, host, wake) => {
     const ctx = canvas.getContext("2d");
     const lbl = G.labels.create(ctx, host);
@@ -37,7 +42,7 @@
       const k = cam.k,
         x = n.x * k + cam.x,
         y = n.y * k + cam.y,
-        r0 = Math.max(n.r, 1.5 / k) * k + 5;
+        r0 = visR(n, k) + 5;
       const inside = x > 6 && y > 6 && x < W - 6 && y < H - 6;
       ctx.lineWidth = 1.2;
       if (!inside) {
@@ -117,7 +122,10 @@
       for (let i = arcs.length - 1; i >= 0; i--) {
         const A = arcs[i],
           e = now - A.t0;
-        if (e > 8200) {
+        const dur = reduced ? 1 : 780;
+        const lastSt = 250 + Math.max(0, A.items.length - 1) * 150;
+        const life = Math.min(8200, lastSt + dur + 2900);
+        if (e > life) {
           arcs.splice(i, 1);
           continue;
         }
@@ -130,13 +138,16 @@
         const mk = A.tool ? 11 : 0,
           w = textW(label, "500 " + FONT_K) + 18 + mk;
         const pa =
-          e < 300 ? e / 300 : e > 6800 ? Math.max(0, 1 - (e - 6800) / 1400) : 1;
+          e < 300
+            ? e / 300
+            : e > life - 900
+              ? Math.max(0, 1 - (e - (life - 900)) / 900)
+              : 1;
         for (let j = 0; j < A.items.length; j++) {
           const it = A.items[j],
             n = it.node;
           if (n.hidden) continue;
           const st = 250 + j * 150,
-            dur = reduced ? 1 : 780,
             p = clamp((e - st) / dur, 0, 1);
           if (p <= 0) continue;
           const fade =
@@ -174,7 +185,7 @@
             ctx.lineWidth = 1;
             ctx.setLineDash([2, 3]);
             ctx.beginPath();
-            ctx.arc(x1, y1, Math.max(n.r, 1.5 / k) * k + 5, 0, 6.283);
+            ctx.arc(x1, y1, visR(n, k) + 5, 0, 6.283);
             ctx.stroke();
             ctx.setLineDash([]);
           }

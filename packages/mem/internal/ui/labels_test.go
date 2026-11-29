@@ -22,10 +22,11 @@ type labelReport struct {
 	L1Outside     int     `json:"l1Outside"`
 	L1Overlaps    int     `json:"l1Overlaps"`
 	Detached      int     `json:"detached"`
-	Poses         int     `json:"poses"`
-	PoseFlips     int     `json:"poseFlips"`
-	Straddle      int     `json:"straddle"`
-	ReducedFirst  bool    `json:"reducedFirstFrame"`
+	Poses          int     `json:"poses"`
+	PoseFlips      int     `json:"poseFlips"`
+	Straddle       int     `json:"straddle"`
+	ResizeOverlaps int     `json:"resizeOverlaps"`
+	ReducedFirst   bool    `json:"reducedFirstFrame"`
 	MsPerFrame    float64 `json:"msPerFrame"`
 	KFit          float64 `json:"kFit"`
 }
@@ -71,8 +72,8 @@ func TestEveryTopicNameShowsAtOverview(t *testing.T) {
 	if r.Count < 48 {
 		t.Fatalf("overview shows %d topic labels, want at least 48", r.Count)
 	}
-	if r.Overlaps != 0 || r.Outside != 0 {
-		t.Fatalf("overview labels overlap %d times and %d leave the canvas", r.Overlaps, r.Outside)
+	if r.Overlaps != 0 || r.Outside != 0 || r.ResizeOverlaps != 0 {
+		t.Fatalf("overview labels overlap %d times (%d after resize) and %d leave the canvas", r.Overlaps, r.ResizeOverlaps, r.Outside)
 	}
 }
 

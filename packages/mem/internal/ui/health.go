@@ -408,7 +408,7 @@ func (s *Server) handleCore(w http.ResponseWriter, r *http.Request) {
 	}
 	size := 0
 	if text, err := store.RenderCore(file, 1<<30); err == nil {
-		size = utf8.RuneCountInString(text)
+		size = max(0, utf8.RuneCountInString(text)-store.CoreHeaderLen())
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"budget": store.CoreBudget, "size": size, "over": size > store.CoreBudget, "count": len(rows), "records": rows})
 }

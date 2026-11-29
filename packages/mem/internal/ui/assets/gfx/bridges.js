@@ -90,8 +90,10 @@ void main() {
   vec2 nn = vec2(-tg.y, tg.x);
   float w = a_w.x * pow(sin(3.14159265 * t), .8);
   float hw = w * .5 + .75;
+  int pair = int(a_w.w + .5);
+  float dim = min(tsOf(float(pair >> 12), 0).z, tsOf(float(pair & 4095), 0).z);
   v_e = vec2(side * hw, w * .5);
-  v_a = a_w.y * u_bridgeA;
+  v_a = a_w.y * u_bridgeA * clamp(dim, 0., 1.);
   gl_Position = toClip(pos + nn * side * hw);
 }
 `;
@@ -132,6 +134,7 @@ void main() {
         f[o + 4] = b.px;
         f[o + 5] = b.on ? b.alpha : 0;
         f[o + 6] = b.a < b.b ? 1 : -1;
+        f[o + 7] = b.a * 4096 + b.b;
       });
       data = f;
       return f;
