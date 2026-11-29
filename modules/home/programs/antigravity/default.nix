@@ -15,10 +15,12 @@ let
     mapAttrs
     mkEnableOption
     mkIf
+    mkOption
     optionalAttrs
     optionalString
     splitString
     tail
+    types
     ;
   cfg = config.${namespace}.programs.antigravity;
   home = config.home.homeDirectory;
@@ -74,6 +76,17 @@ let
     replacements = {
       jq = lib.getExe pkgs.jq;
       git = "${pkgs.git}/bin/git";
+      hooks = lib.escapeShellArgs cfg.statusLineHooks;
+    };
+    isExecutable = true;
+    buildInputs = [ pkgs.runtimeShellPackage ];
+  };
+
+  titleScript = pkgs.replaceVarsWith {
+    name = "antigravity-title";
+    src = ./title.sh;
+    replacements = {
+      jq = lib.getExe pkgs.jq;
     };
     isExecutable = true;
     buildInputs = [ pkgs.runtimeShellPackage ];
@@ -163,6 +176,10 @@ let
         type = "command";
         command = "${statusLineScript}";
       };
+      title = {
+        type = "command";
+        command = "${titleScript}";
+      };
       permissions = {
         allow = [
           "read_file(${home}/.claude)"
@@ -189,6 +206,12 @@ in
 {
   options.${namespace}.programs.antigravity = {
     enable = mkEnableOption "managing Antigravity";
+
+    statusLineHooks = mkOption {
+      type = types.listOf types.path;
+      default = [ ];
+      description = "Commands run with the status line JSON on stdin.";
+    };
   };
 
   config = mkIf cfg.enable {

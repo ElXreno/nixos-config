@@ -155,6 +155,11 @@ for grp in "${grp_order[@]}"; do
   line2+="${line2:+$dim | $reset}$entry"
 done
 
+hooks=(@hooks@)
+for hook in "${hooks[@]}"; do
+  "$hook" <<<"$json" || true
+done
+
 if [[ -n $line2 ]]; then
   printf '%s\n%s' "$line1" "$line2"
 else

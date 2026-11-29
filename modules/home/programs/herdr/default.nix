@@ -186,6 +186,68 @@ let
   busyStop = busyScript "busy-stop";
   statuslineReport = busyScript "statusline-report";
 
+  agyScript =
+    name:
+    pkgs.writeShellScript "herdr-${name}" (
+      substitute name {
+        "@herdr@" = lib.getExe pkgs.herdr;
+        "@jq@" = lib.getExe pkgs.jq;
+        "@date@" = "${pkgs.coreutils}/bin/date";
+      }
+    );
+
+  agyStatuslineReport = agyScript "agy-statusline-report";
+  agyHook = agyScript "agy-hook";
+
+  agyPlugin = pkgs.linkFarm "antigravity-plugin-herdr" [
+    {
+      name = "plugin.json";
+      path = pkgs.writeText "plugin.json" (
+        builtins.toJSON {
+          name = "herdr";
+          displayName = "Herdr";
+          version = "0.1.0";
+          description = "Report Antigravity CLI sessions and busy status to herdr.";
+        }
+      );
+    }
+    {
+      name = "hooks.json";
+      path = pkgs.writeText "hooks.json" (
+        builtins.toJSON {
+          herdr = {
+            PreInvocation = [
+              {
+                type = "command";
+                command = "${agyHook} pre-invocation";
+                timeout = 5;
+              }
+            ];
+            PostToolUse = [
+              {
+                matcher = "*";
+                hooks = [
+                  {
+                    type = "command";
+                    command = "${agyHook} post-tool-use";
+                    timeout = 5;
+                  }
+                ];
+              }
+            ];
+            Stop = [
+              {
+                type = "command";
+                command = "${agyHook} stop";
+                timeout = 5;
+              }
+            ];
+          };
+        }
+      );
+    }
+  ];
+
   phoneNotify = mkScript "phone-notify" {
     "@herdr@" = lib.getExe pkgs.herdr;
     "@jq@" = lib.getExe pkgs.jq;
@@ -234,6 +296,15 @@ in
             default = true;
             description = "Whether to notify only while every connected output is dark.";
           };
+        };
+      };
+
+      antigravity = {
+        enable = mkOption {
+          type = types.bool;
+          default = config.${namespace}.programs.antigravity.enable;
+          defaultText = "config.\${namespace}.programs.antigravity.enable";
+          description = "Whether to report Antigravity CLI sessions to herdr.";
         };
       };
     };
@@ -295,7 +366,10 @@ in
 
             sidebar.agents = {
               rows = mkDefault (agentRows "agent");
-              rows_by_agent.claude = mkDefault (agentRows "terminal_title_stripped");
+              rows_by_agent = {
+                claude = mkDefault (agentRows "terminal_title_stripped");
+                agy = mkDefault (agentRows "terminal_title_stripped");
+              };
             };
           };
 
@@ -433,6 +507,15 @@ in
             }
           ];
         };
+      };
+    })
+
+    (mkIf cfg.integrations.antigravity.enable {
+      ${namespace}.programs.antigravity.statusLineHooks = [ agyStatuslineReport ];
+
+      home.file = {
+        ".gemini/config/skills/herdr".source = "${pkgs.herdr.src}/skills/herdr";
+        ".gemini/config/plugins/herdr".source = agyPlugin;
       };
     })
   ]);
