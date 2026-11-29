@@ -211,6 +211,9 @@ in
               STRATA_D3_FILE_OVERLAP = "1";
               STRATA_PASSV_FUSE = "1";
               STRATA_PASSV_FPRED = "1";
+              STRATA_PASSV_AHEAD = "1";
+              STRATA_PASSV_CONC = "2";
+              STRATA_ENG_ASYNC = "1";
               STRATA_SERVE_REGROW_FREE_GIB = "0.3";
               STRATA_PREFIX_CACHE_SAVE_GAP = "16384";
             };
