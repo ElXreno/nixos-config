@@ -20,6 +20,7 @@ const (
 	pendingTriggerAgent = "~antigravity-trigger"
 	turnMarkPrefix      = "~turn:"
 	promptMarkPrefix    = "~prompt:"
+	compactMarkPrefix   = "~compact:"
 	userRequestOpen     = "<USER_REQUEST>"
 	userRequestClose    = "</USER_REQUEST>"
 )
@@ -116,6 +117,20 @@ func triggerToolNames(in Input) []string {
 		return []string{"Read", in.ToolName}
 	case "read_url_content":
 		return []string{"WebFetch", in.ToolName}
+	case "search_web":
+		return []string{"WebSearch", in.ToolName}
+	case "grep_search":
+		return []string{"Grep", in.ToolName}
+	case "find_by_name":
+		return []string{"Glob", in.ToolName}
+	case "call_mcp_tool":
+		fields := inputFields(in.ToolInput)
+		srv := field(fields, "ServerName")
+		tool := field(fields, "ToolName")
+		if srv != "" && tool != "" {
+			return []string{"mcp__" + srv + "__" + tool, in.ToolName}
+		}
+		return []string{in.ToolName}
 	case "invoke_subagent":
 		return []string{"Agent", in.ToolName}
 	case "run_workflow":
@@ -170,33 +185,55 @@ func antigravityAssistantText(raw []byte) string {
 	return strings.TrimSpace(l.Content)
 }
 
-func lastAntigravityUserStep(path string) (int, bool) {
+type antigravitySteps struct {
+	userStep       int
+	hasUser        bool
+	checkpointStep int
+	hasCheckpoint  bool
+}
+
+func scanAntigravitySteps(path string, seen func(string) bool) antigravitySteps {
+	var st antigravitySteps
 	if path == "" {
-		return 0, false
+		return st
 	}
-	var step int
-	var found bool
 	backward(path, transcriptScan, func(line []byte) bool {
-		if !bytes.Contains(line, []byte(`"USER_INPUT"`)) {
+		isUser := bytes.Contains(line, []byte(`"USER_INPUT"`))
+		isCheckpoint := bytes.Contains(line, []byte(`"CHECKPOINT"`))
+		if !isUser && !isCheckpoint {
 			return false
 		}
 		var l struct {
 			Type      string `json:"type"`
 			StepIndex int    `json:"step_index"`
 		}
-		if json.Unmarshal(line, &l) != nil || l.Type != "USER_INPUT" {
+		if json.Unmarshal(line, &l) != nil {
 			return false
 		}
-		step = l.StepIndex
-		found = true
-		return true
+		switch l.Type {
+		case "CHECKPOINT":
+			if !st.hasCheckpoint {
+				st.checkpointStep = l.StepIndex
+				st.hasCheckpoint = true
+			}
+			return st.hasUser
+		case "USER_INPUT":
+			if !st.hasUser {
+				st.userStep = l.StepIndex
+				st.hasUser = true
+			}
+			if seen != nil && seen(fmt.Sprintf("%s%d", turnMarkPrefix, l.StepIndex)) {
+				return true
+			}
+		}
+		return false
 	})
-	return step, found
+	return st
 }
 
-func antigravityTurnMark(in Input) string {
-	if step, ok := lastAntigravityUserStep(in.TranscriptPath); ok {
-		return fmt.Sprintf("%s%d", turnMarkPrefix, step)
+func antigravityTurnMark(in Input, st antigravitySteps) string {
+	if st.hasUser {
+		return fmt.Sprintf("%s%d", turnMarkPrefix, st.userStep)
 	}
 	prompt := strings.TrimSpace(in.Prompt)
 	if prompt == "" {
@@ -233,7 +270,24 @@ func preInvocation(ctx context.Context, cfg config, e env.Env, in Input) result 
 	if err != nil {
 		return result{err: err, detail: triggerNotes}
 	}
-	turnMark := antigravityTurnMark(in)
+	var seenHas func(string) bool
+	if seen != nil {
+		seenHas = seen.Has
+	}
+	steps := scanAntigravitySteps(in.TranscriptPath, seenHas)
+	if seen != nil && steps.hasCheckpoint {
+		cpMark := fmt.Sprintf("%s%d", compactMarkPrefix, steps.checkpointStep)
+		if !seen.Has(cpMark) {
+			if err := seen.Reset(); err != nil {
+				triggerNotes = append(triggerNotes, fmt.Sprintf("compact reset: %v", err))
+			} else if err := seen.Add(cpMark); err != nil {
+				triggerNotes = append(triggerNotes, fmt.Sprintf("compact mark: %v", err))
+			} else {
+				triggerNotes = append(triggerNotes, fmt.Sprintf("reset seen after checkpoint %d", steps.checkpointStep))
+			}
+		}
+	}
+	turnMark := antigravityTurnMark(in, steps)
 	var r result
 	if turnMark != "" && seen != nil && seen.Has(turnMark) {
 		r.status = "skip-turn"

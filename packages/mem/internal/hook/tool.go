@@ -125,6 +125,9 @@ func preToolUseTriggers(ctx context.Context, cfg config, e env.Env, in Input) re
 		return r
 	}
 	header := "Agent memory: records whose trigger matches this " + in.ToolName + " call.\n"
+	if cfg.isAntigravity() {
+		header = "Agent memory: records triggered by the previous " + in.ToolName + " call (apply to follow-up calls).\n"
+	}
 	p := recall.Pack(header, pick, subject(in), cfg.maxChars)
 	ctxText, keys := p.Text, p.Keys
 	if len(p.Dropped) > 0 {

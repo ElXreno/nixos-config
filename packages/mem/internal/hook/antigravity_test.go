@@ -198,6 +198,9 @@ func TestAntigravityPreToolUseDenyAndTriggerDelivery(t *testing.T) {
 		t.Fatalf("pre-invocation drain code=%d", code)
 	}
 	got := decodeAgyInject(t, out)
+	if !strings.Contains(got, "triggered by the previous run_command call") {
+		t.Errorf("drained trigger header should say previous call:\n%s", got)
+	}
 	for _, want := range []string{"bs3pro-0xdf", "settings-json-copy"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("drained triggers lack %q:\n%s", want, got)
@@ -239,5 +242,76 @@ func TestAntigravityErrorEmitsValidJSON(t *testing.T) {
 	code, out, _ = sb.run("not json", PreInvocation, "--harness", "antigravity")
 	if code != 0 || strings.TrimSpace(out) != "{}" {
 		t.Errorf("bad stdin pre-invocation: code=%d out=%q", code, out)
+	}
+}
+
+func TestAntigravityCheckpointResetsSeen(t *testing.T) {
+	sb := newSandbox(t)
+	sb.seed(t)
+	repo := filepath.Join(sb.root, "repos", "nixos-config")
+	trPath := filepath.Join(sb.root, "agy-compact.jsonl")
+	prompt := "Can I git push the commit to the remote now, or do I wait for your authorization first?"
+	tr := `{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","content":"` + prompt + `"}` + "\n"
+	if err := os.WriteFile(trPath, []byte(tr), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	preIn := func(inv int) string {
+		return agyJSON(t, map[string]any{
+			"conversationId": "conv-compact",
+			"workspacePaths": []string{repo},
+			"transcriptPath": trPath,
+			"hookEventName":  "PreInvocation",
+			"invocationNum":  inv,
+			"lastUserInput":  prompt,
+		})
+	}
+
+	code, out, _ := sb.run(preIn(0), PreInvocation, "--harness", "antigravity")
+	if code != 0 || !strings.Contains(decodeAgyInject(t, out), "no-push-default") {
+		t.Fatalf("first invocation want no-push-default, code=%d out=%q", code, out)
+	}
+
+	tr += `{"step_index":1,"source":"USER_EXPLICIT","type":"USER_INPUT","content":"` + prompt + `"}` + "\n"
+	if err := os.WriteFile(trPath, []byte(tr), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ = sb.run(preIn(1), PreInvocation, "--harness", "antigravity")
+	if code != 0 || strings.TrimSpace(out) != "{}" {
+		t.Fatalf("repeat before checkpoint should stay deduplicated, code=%d out=%q", code, out)
+	}
+
+	tr += `{"step_index":2,"source":"SYSTEM","type":"CHECKPOINT","status":"DONE","content":"# Resuming from a compaction"}` + "\n"
+	if err := os.WriteFile(trPath, []byte(tr), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ = sb.run(preIn(2), PreInvocation, "--harness", "antigravity")
+	if code != 0 || !strings.Contains(decodeAgyInject(t, out), "no-push-default") {
+		t.Fatalf("after checkpoint want no-push-default re-injected, code=%d out=%q", code, out)
+	}
+
+	code, out, _ = sb.run(preIn(3), PreInvocation, "--harness", "antigravity")
+	if code != 0 || strings.TrimSpace(out) != "{}" {
+		t.Fatalf("invocation after checkpoint mark should skip-turn, code=%d out=%q", code, out)
+	}
+}
+
+func TestAntigravityTriggerToolNames(t *testing.T) {
+	cases := []struct {
+		name string
+		args string
+		want []string
+	}{
+		{"search_web", `{"query":"foo"}`, []string{"WebSearch", "search_web"}},
+		{"grep_search", `{"Query":"bar"}`, []string{"Grep", "grep_search"}},
+		{"find_by_name", `{"Pattern":"*.go"}`, []string{"Glob", "find_by_name"}},
+		{"call_mcp_tool", `{"ServerName":"goal","ToolName":"draft","Arguments":{}}`, []string{"mcp__goal__draft", "call_mcp_tool"}},
+		{"call_mcp_tool", `{"ServerName":"goal"}`, []string{"call_mcp_tool"}},
+	}
+	for _, tc := range cases {
+		got := triggerToolNames(Input{ToolName: tc.name, ToolInput: json.RawMessage(tc.args)})
+		if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+			t.Errorf("%s(%s) = %v, want %v", tc.name, tc.args, got, tc.want)
+		}
 	}
 }
