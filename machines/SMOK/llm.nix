@@ -207,6 +207,12 @@ in
               STRATA_TIER_BATCH_PCIE = "0.5";
               STRATA_PCIE_SPLIT = "1";
               STRATA_POOL_UMWAIT = "50000";
+              STRATA_D3_DMA_STREAM = "1";
+              STRATA_D3_FILE_OVERLAP = "1";
+              STRATA_PASSV_FUSE = "1";
+              STRATA_PASSV_FPRED = "1";
+              STRATA_SERVE_REGROW_FREE_GIB = "0.3";
+              STRATA_PREFIX_CACHE_SAVE_GAP = "16384";
             };
             settings.api_monitor = true;
             webSearch.searxng = "http://127.0.0.1:${toString config.${namespace}.ports.searxng}";

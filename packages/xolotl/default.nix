@@ -19,8 +19,8 @@ let
   src = fetchFromGitHub {
     owner = "ElXreno";
     repo = "Xolotl";
-    rev = "81f347010ab3ab16347687c9e7439013c6bfc5cf";
-    hash = "sha256-/Mc82PR9Lfik5VYf3yk0vbFZTlI/rvbyeU4bCViPP24=";
+    rev = "7e13257262df86eef60b519ad110acd691bfed29";
+    hash = "sha256-7BVIUXOrfgoy3dkid5NWKIVkz5DvBWY7gMjI1R8IRYE=";
   };
 
   llamaCpp = applyPatches {
@@ -54,7 +54,7 @@ let
 in
 (ccacheTools.wrapStdenv cudaPackages.backendStdenv).mkDerivation {
   pname = "xolotl";
-  version = "0-unstable-2026-11-28";
+  version = "0-unstable-2026-11-29";
 
   inherit src;
 
@@ -83,6 +83,7 @@ in
     (lib.cmakeBool "STRATA_MMQ_KQUANTS" true)
     (lib.cmakeBool "STRATA_DSV41_FQ_OP" true)
     (lib.cmakeBool "STRATA_DSV41_HC_MIX" true)
+    (lib.cmakeBool "STRATA_DSV41_COPIES_OP" true)
     (lib.cmakeBool "STRATA_BUILD_TESTS" false)
     (lib.cmakeBool "STRATA_PORTABLE" true)
   ]
