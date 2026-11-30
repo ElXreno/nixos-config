@@ -51,6 +51,16 @@ let
             (toString i.promptBatch)
           ]
           ++ optionals i.kvFp4 [ "--kv-fp4" ]
+          ++ optionals (i.lora != null) (
+            [
+              "--lora"
+              i.lora
+            ]
+            ++ optionals (i.loraScale != 1.0) [
+              "--lora-scale"
+              (toString i.loraScale)
+            ]
+          )
           ++ i.extraArgs;
           cwd = cfg.stateDir;
           inherit (i) tokenizer;
@@ -136,6 +146,16 @@ let
           type = types.listOf types.str;
           default = [ ];
           description = "Fast-mode sidecar files (XOLOTL_SHADOW); empty keeps every expert exact.";
+        };
+        lora = mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          description = "GGUF LoRA adapter merged into dense weights at load (--lora).";
+        };
+        loraScale = mkOption {
+          type = types.float;
+          default = 1.0;
+          description = "Multiplier applied to the LoRA adapter (--lora-scale).";
         };
         servedModelName = mkOption {
           type = types.str;
