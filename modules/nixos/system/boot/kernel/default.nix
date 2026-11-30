@@ -90,6 +90,10 @@ in
             patch = ./patches/usbhid-clear-halt-after-transaction-error.patch;
           }
           {
+            name = "usbhid-tolerate-intermittent-in-errors";
+            patch = ./patches/usbhid-tolerate-intermittent-in-errors.patch;
+          }
+          {
             name = "drm-edid-adaptive-sync-monitor-range";
             patch = ./patches/drm-edid-adaptive-sync-monitor-range.patch;
           }

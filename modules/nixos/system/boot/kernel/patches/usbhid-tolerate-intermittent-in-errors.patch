@@ -1,0 +1,161 @@
+From 1212fc8875aa3277f7764c87a9430ad05e22b1e8 Mon Sep 17 00:00:00 2001
+From: ElXreno <elxreno@gmail.com>
+Date: Tue, 1 Dec 2026 00:23:51 +0300
+Subject: [PATCH 2/2] HID: usbhid: tolerate intermittent IN endpoint errors
+
+hid_io_error() resets retry_delay only when an input URB completes with
+status 0 or when jiffies passes stop_retry + HZ/2.  An idle interrupt IN
+endpoint does not complete on NAK polls, so two transient errors between
+1.0 and 1.5 seconds apart satisfy time_after(jiffies, stop_retry) and
+trigger usb_queue_reset_device() for the whole USB device.  On a composite
+keyboard whose secondary consumer/vendor HID interface takes occasional
+-EPROTO errors (seen on Intel 800-series xHCI 8086:7f6e as hardware
+COMP_SPLIT_TRANSACTION_ERROR on a full-speed keyboard behind a single-TT
+hub while full-speed Bluetooth A2DP streams on another root port), those
+resets tear down the healthy boot-keyboard interface and drop keystrokes.
+
+Replace stop_retry and retry_delay with error_count and last_in, recorded
+each time the input URB is submitted.  If the URB stayed pending without
+error for at least max(10 * interval, 100 ms), treat the link as working
+and reset error_count before counting the new error.  Use exponential
+backoff from 1 ms to 128 ms and escalate to usb_queue_reset_device() only
+after 20 consecutive failures (~1.6 s on a disconnected device, which
+fails within a few polling intervals).  Keep all error retries going
+through hid_io_error() so HID_IN_RESYNC still runs usb_clear_halt() before
+resubmitting on xHCI.
+
+This builds on the intermittent-error discussion around bugzilla 221184
+and Liam Mitchell's v3 proposal, scaling the working threshold by the
+endpoint interval so slow-polling devices (e.g. bInterval >= 32 ms) still
+reset when genuinely dead.
+
+The analysis and the patch were prepared with an LLM coding assistant.
+
+Link: https://bugzilla.kernel.org/show_bug.cgi?id=221184
+Link: https://lore.kernel.org/linux-usb/20260309-usbhid-eproto-v3-1-23bd841dfc91@gmail.com/
+Link: https://lore.kernel.org/linux-usb/85909b1e-2aaf-4fab-b691-6c82612d3238@rowland.harvard.edu/
+---
+ drivers/hid/usbhid/hid-core.c | 43 ++++++++++++++++++++++-------------
+ drivers/hid/usbhid/usbhid.h   |  4 ++--
+ 2 files changed, 29 insertions(+), 18 deletions(-)
+
+diff --git a/drivers/hid/usbhid/hid-core.c b/drivers/hid/usbhid/hid-core.c
+index 229bf5e65cf7..aa2f0def0be7 100644
+--- a/drivers/hid/usbhid/hid-core.c
++++ b/drivers/hid/usbhid/hid-core.c
+@@ -97,6 +97,7 @@ static int hid_start_in(struct hid_device *hid)
+ 			schedule_work(&usbhid->reset_work);
+ 			goto unlock;
+ 		}
++		usbhid->last_in = jiffies;
+ 		rc = usb_submit_urb(usbhid->urbin, GFP_ATOMIC);
+ 		if (rc != 0) {
+ 			clear_bit(HID_IN_RUNNING, &usbhid->iofl);
+@@ -165,11 +166,24 @@ static void hid_reset(struct work_struct *work)
+ 	}
+ }
+ 
++#define HID_RESET_THRESHOLD	20
++
++static unsigned long hid_assume_working_jiffies(struct usbhid_device *usbhid)
++{
++	unsigned int interval_ms = usbhid->urbin->interval;
++
++	if (usbhid->urbin->dev->speed >= USB_SPEED_HIGH)
++		interval_ms = DIV_ROUND_UP(interval_ms, 8);
++
++	return msecs_to_jiffies(max(interval_ms * 10, 100U));
++}
++
+ /* Main I/O error handler */
+ static void hid_io_error(struct hid_device *hid)
+ {
+ 	unsigned long flags;
+ 	struct usbhid_device *usbhid = hid->driver_data;
++	unsigned int delay;
+ 
+ 	spin_lock_irqsave(&usbhid->lock, flags);
+ 
+@@ -177,19 +191,15 @@ static void hid_io_error(struct hid_device *hid)
+ 	if (test_bit(HID_DISCONNECTED, &usbhid->iofl))
+ 		goto done;
+ 
+-	/* If it has been a while since the last error, we'll assume
+-	 * this a brand new error and reset the retry timeout. */
+-	if (time_after(jiffies, usbhid->stop_retry + HZ/2))
+-		usbhid->retry_delay = 0;
+-
+-	/* When an error occurs, retry at increasing intervals */
+-	if (usbhid->retry_delay == 0) {
+-		usbhid->retry_delay = 13;	/* Then 26, 52, 104, 104, ... */
+-		usbhid->stop_retry = jiffies + msecs_to_jiffies(1000);
+-	} else if (usbhid->retry_delay < 100)
+-		usbhid->retry_delay *= 2;
++	/*
++	 * An idle interrupt endpoint completes only on events or errors, so
++	 * staying pending without error for long enough means the link works.
++	 */
++	if (usbhid->error_count &&
++	    time_after(jiffies, usbhid->last_in + hid_assume_working_jiffies(usbhid)))
++		usbhid->error_count = 0;
+ 
+-	if (time_after(jiffies, usbhid->stop_retry)) {
++	if (++usbhid->error_count >= HID_RESET_THRESHOLD) {
+ 
+ 		/* Retries failed, so do a port reset unless we lack bandwidth*/
+ 		if (!test_bit(HID_NO_BANDWIDTH, &usbhid->iofl)
+@@ -200,8 +210,8 @@ static void hid_io_error(struct hid_device *hid)
+ 		}
+ 	}
+ 
+-	mod_timer(&usbhid->io_retry,
+-			jiffies + msecs_to_jiffies(usbhid->retry_delay));
++	delay = 1U << min(usbhid->error_count - 1, 7U);
++	mod_timer(&usbhid->io_retry, jiffies + msecs_to_jiffies(delay));
+ done:
+ 	spin_unlock_irqrestore(&usbhid->lock, flags);
+ }
+@@ -302,7 +312,7 @@ static void hid_irq_in(struct urb *urb)
+ 
+ 	switch (urb->status) {
+ 	case 0:			/* success */
+-		usbhid->retry_delay = 0;
++		usbhid->error_count = 0;
+ 		if (!test_bit(HID_OPENED, &usbhid->iofl))
+ 			break;
+ 		usbhid_mark_busy(usbhid);
+@@ -346,6 +356,7 @@ static void hid_irq_in(struct urb *urb)
+ 			 urb->status);
+ 	}
+ 
++	usbhid->last_in = jiffies;
+ 	status = usb_submit_urb(urb, GFP_ATOMIC);
+ 	if (status) {
+ 		clear_bit(HID_IN_RUNNING, &usbhid->iofl);
+@@ -1537,7 +1548,7 @@ static void hid_restart_io(struct hid_device *hid)
+ 
+ 	if (clear_halt || reset_pending)
+ 		schedule_work(&usbhid->reset_work);
+-	usbhid->retry_delay = 0;
++	usbhid->error_count = 0;
+ 	spin_unlock_irq(&usbhid->lock);
+ 
+ 	if (reset_pending || !test_bit(HID_STARTED, &usbhid->iofl))
+diff --git a/drivers/hid/usbhid/usbhid.h b/drivers/hid/usbhid/usbhid.h
+index 0287eb22e3bf..e5ef8a0ab373 100644
+--- a/drivers/hid/usbhid/usbhid.h
++++ b/drivers/hid/usbhid/usbhid.h
+@@ -89,8 +89,8 @@ struct usbhid_device {
+ 	spinlock_t lock;						/* fifo spinlock */
+ 	unsigned long iofl;                                             /* I/O flags (CTRL_RUNNING, OUT_RUNNING) */
+ 	struct timer_list io_retry;                                     /* Retry timer */
+-	unsigned long stop_retry;                                       /* Time to give up, in jiffies */
+-	unsigned int retry_delay;                                       /* Delay length in ms */
++	unsigned long last_in;						/* Last IN URB submission */
++	unsigned int error_count;					/* Consecutive IN errors */
+ 	struct work_struct reset_work;                                  /* Task context for resets */
+ 	wait_queue_head_t wait;						/* For sleeping */
+ };
+-- 
+2.56.1
+
