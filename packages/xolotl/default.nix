@@ -3,7 +3,7 @@
   fetchFromGitHub,
   applyPatches,
   autoAddDriverRunpath,
-  cudaPackages_13_0,
+  cudaPackages,
   cmake,
   ninja,
   git,
@@ -14,8 +14,6 @@
   ggmlCpuFeatures ? [ "AVX_VNNI" ],
 }:
 let
-  cudaPackages = cudaPackages_13_0;
-
   src = fetchFromGitHub {
     owner = "ElXreno";
     repo = "Xolotl";
@@ -32,6 +30,11 @@ let
       hash = "sha256-MLaDdiMcu3GwitwwuatrUf0onFaXxzOKajfDxWSk5Ec=";
     };
     patches = [ "${src}/tools/xolotl/ggml/xolotl-ggml.patch" ];
+    postPatch = ''
+      substituteInPlace ggml/src/ggml-cuda/CMakeLists.txt \
+        --replace-fail 'CUDA::cudart_static CUDA::cublas_static CUDA::cublasLt_static' \
+                       'CUDA::cudart CUDA::cublas'
+    '';
   };
 
   python = python3.withPackages (
@@ -74,8 +77,9 @@ in
     nvtx
     cuda_profiler_api
     libcublas
-    libcublas.static
   ];
+
+  disallowedReferences = [ llamaCpp ];
 
   cmakeFlags = [
     (lib.cmakeBool "STRATA_ENABLE_CUDA" true)
@@ -106,12 +110,13 @@ in
     install -Dm755 strata $out/bin/strata
 
     share=$out/share/xolotl
-    mkdir -p $share
-    cp -r $src/. $share/
+    mkdir -p $share/tools $share/third_party/llama.cpp $share/build-xolotl
+    cp -r $src/serve $src/strata_control $src/strata_cli $src/data $share/
+    cp -r $src/tools/v41 $share/tools/
+    cp $src/tools/*.py $share/tools/
+    cp -r ${llamaCpp}/gguf-py $share/third_party/llama.cpp/
     chmod -R u+w $share
-    rm -rf $share/third_party/llama.cpp
-    ln -s ${llamaCpp} $share/third_party/llama.cpp
-    mkdir -p $share/build-xolotl
+    rm -rf $share/data/packs $share/tools/v41/engine
     ln -s $out/bin/ds41_generate $share/build-xolotl/ds41_generate
     ln -s $out/bin/strata $share/build-xolotl/strata
 
