@@ -43,6 +43,7 @@
       hardware = {
         gpu.nvidia = {
           eglWayland2.enable = false;
+          fp8BlockScale.enable = true;
           overclock = {
             enable = true;
             freqOffset = 250;
