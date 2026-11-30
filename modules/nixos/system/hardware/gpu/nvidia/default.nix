@@ -228,12 +228,6 @@ in
       description = "Parameters passed to the nvidia kernel module.";
     };
 
-    cudaCapability = mkOption {
-      type = types.strMatching "[0-9]+\\.[0-9]+";
-      example = "12.0";
-      description = "CUDA compute capability of the dGPU that tei builds and JITs its kernels for.";
-    };
-
     prime = {
       enable = mkEnableOption "Prime support" // {
         default = config.${namespace}.facts.gpu.intel.exists || config.${namespace}.facts.gpu.amd.exists;

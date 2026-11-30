@@ -5,23 +5,7 @@
 }:
 {
   ${namespace} = {
-    system.hardware.gpu.nvidia.cudaCapability = "12.0";
-
     services = {
-      tei = {
-        enable = true;
-        instances.embed = {
-          model = "BAAI/bge-m3";
-          port = 8095;
-          backendPort = 18095;
-          prometheusPort = 9105;
-          extraArgs = [
-            "--max-client-batch-size"
-            "128"
-          ];
-        };
-      };
-
       searxng.enable = true;
 
       llm-gateway.enable = true;
