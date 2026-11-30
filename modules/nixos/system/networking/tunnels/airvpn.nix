@@ -48,15 +48,18 @@ in
 
   systemd.services.airvpn = mkIf tunnel.enable {
     startLimitIntervalSec = 0;
-    serviceConfig.Restart = "on-failure";
-    serviceConfig.RestartSec = 3;
-    serviceConfig.ExecStartPre = [ waitUplink ];
-    serviceConfig.ExecStartPost = [
-      "${pkgs.iproute2}/bin/ip netns exec airvpn ${pkgs.procps}/bin/sysctl -wq ${
-        concatStringsSep " " (
-          mapAttrsToList (name: seconds: "net.netfilter.nf_conntrack_${name}=${toString seconds}") conntrack
-        )
-      }"
-    ];
+    serviceConfig = {
+      Restart = "on-failure";
+      RestartSec = 3;
+      ExecStartPre = [ waitUplink ];
+      ExecStartPost = [
+        "${pkgs.iproute2}/bin/ip netns exec airvpn ${pkgs.procps}/bin/sysctl -wq ${
+          concatStringsSep " " (
+            mapAttrsToList (name: seconds: "net.netfilter.nf_conntrack_${name}=${toString seconds}") conntrack
+            ++ [ "net.ipv4.tcp_synack_retries=2" ]
+          )
+        }"
+      ];
+    };
   };
 }

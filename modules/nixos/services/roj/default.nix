@@ -249,6 +249,7 @@ in
           geoipDatabase = "${pkgs.dbip-country-lite}/share/dbip/dbip-country-lite.mmdb";
           clickhouse.addr = "${netns.bridgeAddress}:${toString ports.clickhouse-native}";
           environment = {
+            GOMEMLIMIT = "3500MiB";
             DHT_CRAWLER_SCALING_FACTOR = toString cfg.scalingFactor;
             DHT_CRAWLER_SAVE_FILES_THRESHOLD = "1000000";
             ROJ_SAMPLE_CONCURRENCY = "4000";
@@ -257,6 +258,7 @@ in
             ROJ_FAILED_TTL_HOURS = "2";
             ROJ_FAILED_SMOOTH = "on";
             ROJ_TRACKER_POLICY = "off";
+            ROJ_UTP = "off";
             ROJ_RESCRAPE = "on";
             ROJ_DHT_REFUSE_SILENT = "on";
             ROJ_DHT_IGNORE_IDS = "d9d0b383eebeaf16e1cfb9f7a1adc197fa1a9f8d,181f8a8b9398a7a8abb1b7bac3cbd7dae6eaf3fe";
@@ -267,6 +269,7 @@ in
             DHT_SERVER_PORT = toString cfg.forwardedPort;
             ROJ_INBOUND_PEERS = "on";
             ROJ_INBOUND_DHT = "on";
+            ROJ_INBOUND_GET_PEERS = "on";
             ROJ_INBOUND_DHT_PPS = "200";
             ROJ_INBOUND_DHT_WORKERS = "160";
             ROJ_INBOUND_MAX_CONNS = "15000";
@@ -277,6 +280,7 @@ in
             ROJ_INBOUND_HANDSHAKE_MS = "2000";
             ROJ_INBOUND_FETCH_SECONDS = "60";
             ROJ_INBOUND_BUDGET_MB = "1024";
+            ROJ_INBOUND_GIVE_UP = "3";
             ROJ_INBOUND_RESUME = "on";
             ROJ_INBOUND_DIALECT = "on";
             ROJ_DIAL_DIALECT = "on";
