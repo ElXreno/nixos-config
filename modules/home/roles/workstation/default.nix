@@ -25,7 +25,7 @@ in
         keepassxc
         thunderbird
         wgcf
-        ffmpeg-full
+        ffmpeg
         yt-dlp
         gh
         glab
