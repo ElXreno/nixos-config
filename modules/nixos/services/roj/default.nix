@@ -110,6 +110,21 @@ in
         description = "When to refresh the title catalogue and rebuild the search table, as a systemd calendar expression.";
       };
       classifier = mkEnableOption "scoring the new torrents before each refresh, with the model files put into /var/lib/private/roj-classifier";
+      neuralModel = mkOption {
+        type = types.nullOr types.str;
+        default = "%S/roj-classifier/mmbert";
+        description = "Directory with OpenVINO model.xml, model.bin, and tokenizer.json passed as -neural to roj-index.";
+      };
+      neuralThreads = mkOption {
+        type = types.ints.positive;
+        default = 4;
+        description = "OpenVINO CPU inference threads for roj-index.";
+      };
+      retrain = mkOption {
+        type = types.nullOr types.str;
+        default = "weekly";
+        description = "When to retrain and publish the linear classifier model, as a systemd calendar expression.";
+      };
       engine = mkEnableOption "full-text search of the roj pages in a local Manticore Search server";
       reindexMemory = mkOption {
         type = types.ints.positive;
@@ -297,7 +312,7 @@ in
           enable = true;
           package = pkgs.roj-web;
           appPackage = pkgs.roj-spa-private;
-          labelPackage = pkgs.roj-crawler;
+          labelPackage = pkgs.roj-label;
           relayListen = "127.0.0.1:${toString ports.roj-relay}";
           publicUrl = "https://${cfg.web.domain}";
           secretKeyFile = config.clan.core.vars.generators.roj-iroh.files."secret-key".path;
@@ -314,9 +329,12 @@ in
               name = "grate-bridge";
               role = "user";
             };
+          neuralModel = mkIf cfg.web.classifier cfg.web.neuralModel;
+          retrain = mkIf cfg.web.classifier cfg.web.retrain;
           inherit (cfg.web)
             catalogue
             classifier
+            neuralThreads
             reindexMemory
             ;
         };
@@ -335,6 +353,7 @@ in
         roj-index = mkIf (hasDomain && cfg.web.classifier) (
           afterStores // { serviceConfig.CPUWeight = 20; }
         );
+        roj-retrain = mkIf (hasDomain && cfg.web.classifier && cfg.web.retrain != null) afterStores;
         roj-web-mirror = mkIf (hasDomain && cfg.web.engine) afterStores;
       };
 
