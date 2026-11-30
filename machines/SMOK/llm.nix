@@ -193,6 +193,10 @@ in
             ];
             tokenizer = "${root}/xq/tokenizer";
             dspark = "${root}/xq/V41-MTP-Vision-1017.Q2_K.gguf";
+            vision = {
+              enable = true;
+              weights = "${unsloth}/mmproj-BF16.gguf";
+            };
             port = 8101;
             backendPort = 18101;
             ctxSize = 524288;

@@ -19,6 +19,31 @@ let
   idle = import ../_idle-backend.nix args;
   mib = n: toString (n * 1024 * 1024);
 
+  visionPython = pkgs.python3.withPackages (
+    ps: with ps; [
+      numpy
+      pillow
+      torch-bin
+    ]
+  );
+
+  visionRef = pkgs.linkFarm "deepseek-v41-vision-ref" [
+    {
+      name = "vision.py";
+      path = pkgs.fetchurl {
+        url = "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017/resolve/08c8657f02291e11b6f6b63e0e16014f8e748518/inference/vision.py";
+        hash = "sha256-XUntwZak7yI4Sr5201pACYy+HnS1hsj2ai7f9PB2smw=";
+      };
+    }
+    {
+      name = "image_processor.py";
+      path = pkgs.fetchurl {
+        url = "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017/resolve/08c8657f02291e11b6f6b63e0e16014f8e748518/inference/image_processor.py";
+        hash = "sha256-SCdZ47zE6bte5YKyRMxWP10OFj2LSN2pHrtxBuYvknI=";
+      };
+    }
+  ];
+
   serveConfig =
     name: i:
     json.generate "xolotl-${name}.json" (
@@ -51,6 +76,7 @@ let
             (toString i.promptBatch)
           ]
           ++ optionals i.kvFp4 [ "--kv-fp4" ]
+          ++ optionals i.vision.enable [ "--vision" ]
           ++ optionals (i.lora != null) (
             [
               "--lora"
@@ -100,6 +126,23 @@ let
             max_results = i.webSearch.maxResults;
           };
         }
+        // lib.optionalAttrs i.vision.enable {
+          vision = {
+            exe = "${cfg.package}/share/xolotl/tools/v41/vision/ds41_vision.py";
+            python = "${visionPython}/bin/python3";
+            inherit (i.vision) mmproj device dtype;
+            inherit (i) model;
+            reference_dir = "${visionRef}";
+            gpu = false;
+            max_tokens = i.vision.maxTokens;
+          }
+          // lib.optionalAttrs (i.vision.weights != null) { inherit (i.vision) weights; }
+          // lib.optionalAttrs (i.vision.device == "cuda") {
+            per_image = i.vision.perImage;
+            inherit (i.vision) standby;
+            lend_mib = i.vision.lendMib;
+          };
+        }
       ) i.settings
     );
 
@@ -118,7 +161,7 @@ let
     };
 
   instanceOpts = types.submodule (
-    { name, ... }:
+    { name, config, ... }:
     {
       options = idle.instanceOptions { idleTimeout = "1h"; } // {
         model = mkOption {
@@ -156,6 +199,57 @@ let
           type = types.float;
           default = 1.0;
           description = "Multiplier applied to the LoRA adapter (--lora-scale).";
+        };
+        vision = {
+          enable = mkEnableOption "image encoder for DeepSeek-V4.1 (--vision)";
+          mmproj = mkOption {
+            type = types.nullOr types.str;
+            default = config.dspark;
+            defaultText = "dspark";
+            description = "V4.1 sidecar GGUF carrying vision_config and image_token_id.";
+          };
+          weights = mkOption {
+            type = types.nullOr types.str;
+            default = null;
+            description = "BF16 mmproj GGUF or safetensors tower replacing the sidecar Q8_0 copy.";
+          };
+          device = mkOption {
+            type = types.enum [
+              "cuda"
+              "cpu"
+            ];
+            default = "cuda";
+            description = "Device running ds41_vision.py.";
+          };
+          dtype = mkOption {
+            type = types.enum [
+              "f32"
+              "bf16"
+              "f16"
+            ];
+            default = "f32";
+            description = "Compute dtype for the vision encoder.";
+          };
+          maxTokens = mkOption {
+            type = types.ints.positive;
+            default = 1024;
+            description = "Maximum image tokens per picture (--max-tokens).";
+          };
+          perImage = mkOption {
+            type = types.bool;
+            default = true;
+            description = "Run the CUDA encoder only during image turns and release VRAM back to the engine.";
+          };
+          standby = mkOption {
+            type = types.bool;
+            default = true;
+            description = "Keep weights in host RAM between image turns without opening a CUDA context.";
+          };
+          lendMib = mkOption {
+            type = types.ints.unsigned;
+            default = 3600;
+            description = "VRAM MiB the engine temporarily lends from its expert cache for an image turn.";
+          };
         };
         servedModelName = mkOption {
           type = types.str;
@@ -333,6 +427,11 @@ in
         };
       })
       {
+        assertions = lib.mapAttrsToList (name: i: {
+          assertion = !i.vision.enable || i.vision.mmproj != null;
+          message = "services.xolotl.instances.${name}.vision.mmproj (or dspark) must be set when vision is enabled";
+        }) cfg.instances;
+
         systemd.services = lib.mapAttrs' (
           name: i:
           lib.nameValuePair "xolotl-${name}-cache-dir" {
