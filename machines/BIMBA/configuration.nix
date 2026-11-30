@@ -93,10 +93,8 @@
         scalingFactor = 25;
         web = {
           enable = true;
-          serve = true;
-          sharePort = 8443;
+          domain = "roj.elxreno.com";
           posters = true;
-          owners = [ "ElXreno@github" ];
           classifier = true;
           engine = true;
           reindexMemory = 4000000000;

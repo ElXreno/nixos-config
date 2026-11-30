@@ -239,6 +239,7 @@ in
           qbittorrent-webui = config.nixflix.torrentClients.qbittorrent.webuiPort;
           qbittorrent-torrenting = config.nixflix.torrentClients.qbittorrent.torrentingPort;
         };
+        services.roj.bridge.enable = true;
         system.networking.routes.confine.qbittorrent = tunnel;
         tailscale.serve = {
           "svc:radarr" = serve "Radarr movie manager" ports.radarr;
@@ -285,7 +286,7 @@ in
                 name = "roj";
                 schemaName = "Generic Torznab";
                 enable = true;
-                baseUrl = "https://roj.${config.clan.core.settings.domain}/torznab";
+                baseUrl = "http://127.0.0.1:${toString ports.roj-bridge}/torznab";
                 apiPath = "/api";
                 "torrentBaseSettings.preferMagnetUrl" = true;
               }

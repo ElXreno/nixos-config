@@ -48,16 +48,6 @@ let
         ];
       }
     ]
-    ++ lib.optionals (tailnet.services ? roj) [
-      {
-        src = [
-          "tag:workstation"
-          owner
-        ];
-        dst = tailnet.services.roj.tags;
-        app."elxreno.com/cap/roj" = [ { review = true; } ];
-      }
-    ]
     ++ map (shared: {
       src = [ "autogroup:shared" ];
       dst = shared.tags;

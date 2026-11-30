@@ -988,11 +988,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795691864,
-        "narHash": "sha256-sy5X0Wrx2fmKbuGhz7+4fwmBCTOlquvvTjl7NyJQfXU=",
+        "lastModified": 1796052849,
+        "narHash": "sha256-N0u9ceDyI9hBoe9S+6kijWN2nzvKhKlNdIdZNecRZl0=",
         "ref": "refs/heads/main",
-        "rev": "c975bca82db3085683a79433b55eb55b1343c8dd",
-        "revCount": 109,
+        "rev": "82e6c30b873f6b3ccbc67e059b7767326f237189",
+        "revCount": 113,
         "type": "git",
         "url": "ssh://git@github.com/ElXreno/roj"
       },
