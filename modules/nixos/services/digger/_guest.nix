@@ -5,6 +5,7 @@
   guestUid,
   bridges,
   stateVersion,
+  kernelPackages,
 }:
 {
   lib,
@@ -13,6 +14,27 @@
 }:
 let
   inherit (lib) getExe;
+
+  strippedKernel =
+    let
+      k = kernelPackages.kernel;
+    in
+    pkgs.runCommand "${k.name}-vmlinux"
+      {
+        outputs = [
+          "out"
+          "dev"
+        ];
+        nativeBuildInputs = [ pkgs.bintools ];
+        disallowedReferences = [ k.dev ];
+      }
+      ''
+        ln -s ${k} $out
+        mkdir -p $dev
+        cp ${k.dev}/vmlinux $dev/vmlinux
+        chmod u+w $dev/vmlinux
+        strip --strip-debug $dev/vmlinux
+      '';
 
   localPorts = lib.listToAttrs (map (b: lib.nameValuePair b.name b.guestPort) bridges);
 
@@ -379,9 +401,11 @@ in
   system.stateVersion = stateVersion;
   networking.hostName = "digger";
   nixpkgs.overlays = lib.mkForce [ ];
+  boot.kernelPackages = kernelPackages;
 
   microvm = {
     hypervisor = "cloud-hypervisor";
+    kernel = strippedKernel;
     inherit (cfg) vcpu;
     mem = cfg.memory;
     registerClosure = false;

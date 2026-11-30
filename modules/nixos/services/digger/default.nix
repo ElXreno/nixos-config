@@ -63,6 +63,7 @@ let
       bridges
       ;
     inherit (config.system) stateVersion;
+    inherit (config.boot) kernelPackages;
   };
 
   workd = pkgs.writeShellApplication {

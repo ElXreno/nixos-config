@@ -1,5 +1,6 @@
 {
   config,
+  osConfig,
   namespace,
   lib,
   pkgs,
@@ -22,6 +23,9 @@ in
 {
   options.${namespace}.programs.helix = {
     enable = mkEnableOption "managing helix";
+    lsp.enable = mkEnableOption "wrapping helix with language servers" // {
+      default = osConfig.${namespace}.roles.workstation.enable;
+    };
     setAsDefault = mkEnableOption "helix as default editor" // {
       default = true;
     };
@@ -30,7 +34,7 @@ in
   config = mkIf cfg.enable {
     programs.helix = {
       enable = true;
-      package = helix-with-stuff;
+      package = if cfg.lsp.enable then helix-with-stuff else pkgs.helix;
       settings = {
         keys =
           let

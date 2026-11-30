@@ -1,5 +1,6 @@
 {
   config,
+  osConfig,
   namespace,
   lib,
   pkgs,
@@ -20,7 +21,7 @@ in
     programs.git = {
       enable = true;
       lfs.enable = true;
-      package = pkgs.gitFull;
+      package = if osConfig.${namespace}.roles.workstation.enable then pkgs.git else pkgs.gitMinimal;
 
       settings = {
         alias = {
