@@ -22,7 +22,7 @@ in
       compsize
       entr
       hyperfine
-      nvtopPackages.full
+      nvtop
       restic
       screen
       sops
