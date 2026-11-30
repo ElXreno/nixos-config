@@ -23,7 +23,7 @@ in
       nixos.enable = cfg.enable;
       man.enable = cfg.enable;
       info.enable = cfg.enable;
-      doc.enable = cfg.enable;
+      doc.enable = false;
     };
   };
 }
