@@ -44,105 +44,182 @@ let
     }
   ];
 
+  ds41Config =
+    name: i:
+    {
+      exe = "${cfg.package}/share/xolotl/tools/v41/serve/ds41-engine.sh";
+      args = [
+        "-m"
+        i.model
+        "--backend"
+        "cuda"
+        "--experts"
+        "gpu"
+        "--engram"
+        (lib.concatStringsSep ":" i.engram)
+        "--rank"
+        i.rank
+        "--ctx"
+        (toString i.ctxSize)
+        "--stop"
+        "1"
+        "--arena-adapt"
+        "--route-bias"
+        (toString i.routeBias)
+        "--route-bias-file"
+        (toString i.routeBiasFile)
+        "--arena-gib"
+        (toString i.arenaGib)
+        "--prompt-batch"
+        (toString i.promptBatch)
+      ]
+      ++ optionals i.kvFp4 [ "--kv-fp4" ]
+      ++ optionals i.vision.enable [ "--vision" ]
+      ++ optionals (i.lora != null) (
+        [
+          "--lora"
+          i.lora
+        ]
+        ++ optionals (i.loraScale != 1.0) [
+          "--lora-scale"
+          (toString i.loraScale)
+        ]
+      )
+      ++ i.extraArgs;
+      cwd = cfg.stateDir;
+      inherit (i) tokenizer;
+      model_name = i.servedModelName;
+      log = "${cfg.stateDir}/${name}.log";
+      gpu = 0;
+      sampling = {
+        temperature = 1;
+        top_p = 0.95;
+      };
+      reasoning_budget_tokens = i.reasoningBudget;
+      env = {
+        STRATA_BUILD_DIR = "${cfg.package}/share/xolotl/build-xolotl";
+        STRATA_NO_SCOPE = "1";
+        STRATA_ATTN_F16_GATHER = "1";
+        STRATA_KV_GATHER = "1";
+        STRATA_INDEXER_NVIS = "1";
+        GGML_CUDA_MXFP4_WMMA = "1";
+        STRATA_WIDE_PROMPT = "1";
+        DS4_LOCK = "${cfg.stateDir}/${name}.lock";
+      }
+      // lib.optionalAttrs (i.dspark != null) { STRATA_SERVE_DSPARK = i.dspark; }
+      // lib.optionalAttrs (i.shadow != [ ]) { XOLOTL_SHADOW = lib.concatStringsSep ":" i.shadow; }
+      // lib.optionalAttrs i.umwaitSync { XOLOTL_UMWAIT_SYNC = "1"; }
+      // lib.optionalAttrs (i.denseCacheDir != null) { STRATA_DENSE_REQUANT_CACHE = i.denseCacheDir; }
+      // lib.optionalAttrs (i.conversationCache.disk.dir != null) {
+        STRATA_PREFIX_CACHE_DIR = i.conversationCache.disk.dir;
+        STRATA_PREFIX_CACHE_BYTES = mib i.conversationCache.disk.mib;
+        STRATA_PREFIX_CACHE_MIN_FREE_BYTES = mib i.conversationCache.disk.minFreeMib;
+        STRATA_PREFIX_CACHE_QUEUE_BYTES = mib i.conversationCache.disk.queueMib;
+      }
+      // i.environment;
+    }
+    // lib.optionalAttrs (i.webSearch.searxng != null) {
+      web_search = {
+        inherit (i.webSearch) searxng;
+        max_results = i.webSearch.maxResults;
+      };
+    }
+    // lib.optionalAttrs i.vision.enable {
+      vision = {
+        exe = "${cfg.package}/share/xolotl/tools/v41/vision/ds41_vision.py";
+        python = "${visionPython}/bin/python3";
+        inherit (i.vision) mmproj device dtype;
+        inherit (i) model;
+        reference_dir = "${visionRef}";
+        gpu = false;
+        max_tokens = i.vision.maxTokens;
+      }
+      // lib.optionalAttrs (i.vision.weights != null) { inherit (i.vision) weights; }
+      // lib.optionalAttrs (i.vision.device == "cuda") {
+        per_image = i.vision.perImage;
+        inherit (i.vision) standby;
+        lend_mib = i.vision.lendMib;
+      };
+    };
+
+  strataConfig =
+    name: i:
+    {
+      exe = "${cfg.package}/bin/strata";
+      args = [
+        "--pack"
+        i.pack
+        "--native"
+        i.model
+        "--ple-gguf"
+        i.pleGguf
+        "--ple-io"
+        i.pleIo
+        "--expert-profile"
+        i.expertProfile
+        "--expert-cache"
+        "auto"
+        "--prefill"
+        "auto"
+        "--max-context"
+        (toString i.ctxSize)
+        "--kv"
+        i.kv
+        "--kv-resident"
+        (toString i.kvResident)
+      ]
+      ++ optionals (i.mtp != null) [
+        "--spec"
+        (toString i.spec)
+        "--spec-min-p"
+        (toString i.specMinP)
+        "--mtp"
+        i.mtp
+      ]
+      ++ optionals (i.batch > 1) (
+        [
+          "--batch"
+          (toString i.batch)
+        ]
+        ++ optionals (i.batchMtp && i.mtp != null) [ "--batch-mtp" ]
+      )
+      ++ optionals (i.conversationCache.ram.mib > 0) [
+        "--conversation-cache-mib"
+        (toString i.conversationCache.ram.mib)
+        "--conversation-cache-slots"
+        (toString i.conversationCache.ram.slots)
+        "--conversation-cache-min-free-mib"
+        (toString i.conversationCache.ram.minFreeMib)
+        "--conversation-cache-min-tokens"
+        (toString i.conversationCache.ram.minTokens)
+      ]
+      ++ i.extraArgs;
+      cwd = cfg.stateDir;
+      inherit (i) tokenizer;
+      model_name = i.servedModelName;
+      log = "${cfg.stateDir}/${name}.log";
+      gpu = 0;
+      sampling = {
+        temperature = 1;
+        top_p = 0.95;
+        top_k = 20;
+      };
+      fit_max_tokens = true;
+      reasoning_budget_tokens = i.reasoningBudget;
+      env = i.environment;
+    }
+    // lib.optionalAttrs (i.webSearch.searxng != null) {
+      web_search = {
+        inherit (i.webSearch) searxng;
+        max_results = i.webSearch.maxResults;
+      };
+    };
+
   serveConfig =
     name: i:
     json.generate "xolotl-${name}.json" (
       lib.recursiveUpdate (
-        {
-          exe = "${cfg.package}/share/xolotl/tools/v41/serve/ds41-engine.sh";
-          args = [
-            "-m"
-            i.model
-            "--backend"
-            "cuda"
-            "--experts"
-            "gpu"
-            "--engram"
-            (lib.concatStringsSep ":" i.engram)
-            "--rank"
-            i.rank
-            "--ctx"
-            (toString i.ctxSize)
-            "--stop"
-            "1"
-            "--arena-adapt"
-            "--route-bias"
-            (toString i.routeBias)
-            "--route-bias-file"
-            (toString i.routeBiasFile)
-            "--arena-gib"
-            (toString i.arenaGib)
-            "--prompt-batch"
-            (toString i.promptBatch)
-          ]
-          ++ optionals i.kvFp4 [ "--kv-fp4" ]
-          ++ optionals i.vision.enable [ "--vision" ]
-          ++ optionals (i.lora != null) (
-            [
-              "--lora"
-              i.lora
-            ]
-            ++ optionals (i.loraScale != 1.0) [
-              "--lora-scale"
-              (toString i.loraScale)
-            ]
-          )
-          ++ i.extraArgs;
-          cwd = cfg.stateDir;
-          inherit (i) tokenizer;
-          model_name = i.servedModelName;
-          log = "${cfg.stateDir}/${name}.log";
-          gpu = 0;
-          sampling = {
-            temperature = 1;
-            top_p = 0.95;
-          };
-          reasoning_budget_tokens = i.reasoningBudget;
-          env = {
-            STRATA_BUILD_DIR = "${cfg.package}/share/xolotl/build-xolotl";
-            STRATA_NO_SCOPE = "1";
-            STRATA_ATTN_F16_GATHER = "1";
-            STRATA_KV_GATHER = "1";
-            STRATA_INDEXER_NVIS = "1";
-            GGML_CUDA_MXFP4_WMMA = "1";
-            STRATA_WIDE_PROMPT = "1";
-            DS4_LOCK = "${cfg.stateDir}/${name}.lock";
-          }
-          // lib.optionalAttrs (i.dspark != null) { STRATA_SERVE_DSPARK = i.dspark; }
-          // lib.optionalAttrs (i.shadow != [ ]) { XOLOTL_SHADOW = lib.concatStringsSep ":" i.shadow; }
-          // lib.optionalAttrs i.umwaitSync { XOLOTL_UMWAIT_SYNC = "1"; }
-          // lib.optionalAttrs (i.denseCacheDir != null) { STRATA_DENSE_REQUANT_CACHE = i.denseCacheDir; }
-          // lib.optionalAttrs (i.conversationCache.disk.dir != null) {
-            STRATA_PREFIX_CACHE_DIR = i.conversationCache.disk.dir;
-            STRATA_PREFIX_CACHE_BYTES = mib i.conversationCache.disk.mib;
-            STRATA_PREFIX_CACHE_MIN_FREE_BYTES = mib i.conversationCache.disk.minFreeMib;
-            STRATA_PREFIX_CACHE_QUEUE_BYTES = mib i.conversationCache.disk.queueMib;
-          }
-          // i.environment;
-        }
-        // lib.optionalAttrs (i.webSearch.searxng != null) {
-          web_search = {
-            inherit (i.webSearch) searxng;
-            max_results = i.webSearch.maxResults;
-          };
-        }
-        // lib.optionalAttrs i.vision.enable {
-          vision = {
-            exe = "${cfg.package}/share/xolotl/tools/v41/vision/ds41_vision.py";
-            python = "${visionPython}/bin/python3";
-            inherit (i.vision) mmproj device dtype;
-            inherit (i) model;
-            reference_dir = "${visionRef}";
-            gpu = false;
-            max_tokens = i.vision.maxTokens;
-          }
-          // lib.optionalAttrs (i.vision.weights != null) { inherit (i.vision) weights; }
-          // lib.optionalAttrs (i.vision.device == "cuda") {
-            per_image = i.vision.perImage;
-            inherit (i.vision) standby;
-            lend_mib = i.vision.lendMib;
-          };
-        }
+        if i.engine == "strata" then strataConfig name i else ds41Config name i
       ) i.settings
     );
 
@@ -151,7 +228,9 @@ let
     idle.runner {
       name = "xolotl-${name}-run";
       command = lib.concatStringsSep " " [
-        "${cfg.package}/bin/xolotl-ds41-serve --engine strata"
+        "${cfg.package}/bin/${
+          if i.engine == "strata" then "xolotl-serve" else "xolotl-ds41-serve"
+        } --engine strata"
         "--config ${serveConfig name i}"
         "--host 127.0.0.1"
         "--port ${toString i.backendPort}"
@@ -164,20 +243,97 @@ let
     { name, config, ... }:
     {
       options = idle.instanceOptions { idleTimeout = "1h"; } // {
+        engine = mkOption {
+          type = types.enum [
+            "ds41"
+            "strata"
+          ];
+          default = "ds41";
+          description = "Xolotl engine binary: ds41 (DeepSeek-V4.1) or strata (Qwen3.8-Flash-Next).";
+        };
         model = mkOption {
           type = types.str;
-          description = "DeepSeek-V4.1 XQ GGUF (-m).";
+          description = "Model GGUF (-m for ds41, --native for strata).";
         };
         rank = mkOption {
-          type = types.str;
-          description = "Expert rank file that seeds the tiers (--rank).";
+          type = types.nullOr types.str;
+          default = null;
+          description = "Expert rank file that seeds the ds41 tiers (--rank).";
         };
         engram = mkOption {
-          type = types.nonEmptyListOf types.str;
-          description = "Engram table directories (--engram).";
+          type = types.listOf types.str;
+          default = [ ];
+          description = "Engram table directories for ds41 (--engram).";
+        };
+        pack = mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          description = "Strata engine pack directory (--pack).";
+        };
+        pleGguf = mkOption {
+          type = types.nullOr types.str;
+          default = config.model;
+          defaultText = "model";
+          description = "GGUF holding the PLE n-gram table for strata (--ple-gguf).";
+        };
+        pleIo = mkOption {
+          type = types.enum [
+            "direct"
+            "ram"
+            "auto"
+          ];
+          default = "direct";
+          description = "How strata reads the PLE n-gram table (--ple-io).";
+        };
+        expertProfile = mkOption {
+          type = types.str;
+          default = "${cfg.package}/share/xolotl/data/expert-profile.bin";
+          defaultText = "\${package}/share/xolotl/data/expert-profile.bin";
+          description = "Routing profile seeding strata's VRAM expert cache (--expert-profile).";
+        };
+        mtp = mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          description = "Runtime MTP drafter directory for strata (--mtp); null disables speculation.";
+        };
+        spec = mkOption {
+          type = types.ints.positive;
+          default = 4;
+          description = "Solo speculative draft depth for strata (--spec).";
+        };
+        specMinP = mkOption {
+          type = types.float;
+          default = 0.5;
+          description = "Minimum cumulative draft probability for strata (--spec-min-p).";
+        };
+        kv = mkOption {
+          type = types.enum [
+            "fp16"
+            "int8"
+          ];
+          default = "int8";
+          description = "KV cache dtype for strata (--kv).";
+        };
+        kvResident = mkOption {
+          type = types.ints.unsigned;
+          default = 32768;
+          description = "KV cells kept in VRAM per QSA layer for strata (--kv-resident).";
+        };
+        batch = mkOption {
+          type = types.ints.positive;
+          default = 1;
+          description = "Parallel decode slots for strata (--batch).";
+        };
+        batchMtp = mkOption {
+          type = types.bool;
+          default = false;
+          description = "Verify one MTP proposal per slot in strata batch mode (--batch-mtp).";
         };
         tokenizer = mkOption {
-          type = types.str;
+          type = types.nullOr types.str;
+          default =
+            if config.engine == "strata" && config.pack != null then "${config.pack}/tokenizer" else null;
+          defaultText = "\${pack}/tokenizer for strata";
           description = "Directory with the tokenizer files.";
         };
         dspark = mkOption {
@@ -253,7 +409,8 @@ let
         };
         servedModelName = mkOption {
           type = types.str;
-          default = "deepseek-v4.1-flash";
+          default = if config.engine == "ds41" then "deepseek-v4.1-flash" else name;
+          defaultText = "deepseek-v4.1-flash for ds41, instance name for strata";
           description = "Model id advertised on the OpenAI and Anthropic APIs.";
         };
         ctxSize = mkOption {
@@ -298,31 +455,55 @@ let
         };
         denseCacheDir = mkOption {
           type = types.nullOr types.str;
-          default = "${cfg.cacheDir}/${name}/dense";
-          defaultText = "\${cacheDir}/<instance>/dense";
+          default = if config.engine == "ds41" then "${cfg.cacheDir}/${name}/dense" else null;
+          defaultText = "\${cacheDir}/<instance>/dense for ds41, null for strata";
           description = "Directory keeping the requantized dense weights between loads; null keeps the engine default next to the model.";
         };
-        conversationCache.disk = {
-          dir = mkOption {
-            type = types.nullOr types.str;
-            default = "${cfg.cacheDir}/${name}/prefix";
-            defaultText = "\${cacheDir}/<instance>/prefix";
-            description = "Directory of the persistent prompt-prefix cache; null disables it.";
+        conversationCache = {
+          ram = {
+            mib = mkOption {
+              type = types.ints.unsigned;
+              default = 8192;
+              description = "RAM budget in MiB for parked strata conversations (--conversation-cache-mib); 0 disables it.";
+            };
+            slots = mkOption {
+              type = types.ints.positive;
+              default = 8;
+              description = "Maximum parked strata conversations in RAM (--conversation-cache-slots).";
+            };
+            minFreeMib = mkOption {
+              type = types.ints.unsigned;
+              default = 0;
+              description = "Free RAM floor for strata conversation parking (--conversation-cache-min-free-mib).";
+            };
+            minTokens = mkOption {
+              type = types.ints.unsigned;
+              default = 2048;
+              description = "Minimum prompt tokens to park in strata RAM cache (--conversation-cache-min-tokens).";
+            };
           };
-          mib = mkOption {
-            type = types.ints.positive;
-            default = 131072;
-            description = "Disk budget of the prefix cache.";
-          };
-          minFreeMib = mkOption {
-            type = types.ints.positive;
-            default = 51200;
-            description = "Free space the prefix cache leaves on its filesystem.";
-          };
-          queueMib = mkOption {
-            type = types.ints.positive;
-            default = 2048;
-            description = "RAM held by prefix-cache writes that are not on disk yet.";
+          disk = {
+            dir = mkOption {
+              type = types.nullOr types.str;
+              default = if config.engine == "ds41" then "${cfg.cacheDir}/${name}/prefix" else null;
+              defaultText = "\${cacheDir}/<instance>/prefix for ds41, null for strata";
+              description = "Directory of the persistent prompt-prefix cache; null disables it.";
+            };
+            mib = mkOption {
+              type = types.ints.positive;
+              default = 131072;
+              description = "Disk budget of the prefix cache.";
+            };
+            minFreeMib = mkOption {
+              type = types.ints.positive;
+              default = 51200;
+              description = "Free space the prefix cache leaves on its filesystem.";
+            };
+            queueMib = mkOption {
+              type = types.ints.positive;
+              default = 2048;
+              description = "RAM held by prefix-cache writes that are not on disk yet.";
+            };
           };
         };
         settings = mkOption {
@@ -359,7 +540,7 @@ let
 in
 {
   options.${namespace}.services.xolotl = {
-    enable = mkEnableOption "running Xolotl DeepSeek-V4.1 inference servers";
+    enable = mkEnableOption "running Xolotl inference servers";
 
     package = mkOption {
       type = types.package;
@@ -427,10 +608,30 @@ in
         };
       })
       {
-        assertions = lib.mapAttrsToList (name: i: {
-          assertion = !i.vision.enable || i.vision.mmproj != null;
-          message = "services.xolotl.instances.${name}.vision.mmproj (or dspark) must be set when vision is enabled";
-        }) cfg.instances;
+        assertions = lib.concatLists (
+          lib.mapAttrsToList (name: i: [
+            {
+              assertion = i.tokenizer != null;
+              message = "services.xolotl.instances.${name}.tokenizer must be set";
+            }
+            {
+              assertion = i.engine != "ds41" || (i.rank != null && i.engram != [ ]);
+              message = "services.xolotl.instances.${name} (ds41) requires rank and engram";
+            }
+            {
+              assertion = i.engine != "ds41" || !i.vision.enable || i.vision.mmproj != null;
+              message = "services.xolotl.instances.${name}.vision.mmproj (or dspark) must be set when vision is enabled";
+            }
+            {
+              assertion = i.engine != "strata" || i.pack != null;
+              message = "services.xolotl.instances.${name} (strata) requires pack";
+            }
+            {
+              assertion = i.engine != "strata" || i.ctxSize < 65536 || i.kvResident > 0;
+              message = "services.xolotl.instances.${name} (strata) with ctxSize >= 65536 requires kvResident > 0";
+            }
+          ]) cfg.instances
+        );
 
         systemd.services = lib.mapAttrs' (
           name: i:

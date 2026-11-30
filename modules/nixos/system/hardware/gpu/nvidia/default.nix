@@ -231,7 +231,7 @@ in
     cudaCapability = mkOption {
       type = types.strMatching "[0-9]+\\.[0-9]+";
       example = "12.0";
-      description = "CUDA compute capability of the dGPU that tei, freetoken and strata build and JIT their kernels for.";
+      description = "CUDA compute capability of the dGPU that tei builds and JITs its kernels for.";
     };
 
     prime = {

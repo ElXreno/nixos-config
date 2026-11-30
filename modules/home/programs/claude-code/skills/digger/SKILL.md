@@ -29,11 +29,11 @@ Several independent targets: give one task each, they run in parallel.
 ## Run
 
 ```
-digger run -m freetoken-ornith35 -t 30 -p "<task 1>" -p "<task 2>"
+digger run -m xolotl-swift -t 30 -p "<task 1>" -p "<task 2>"
 ```
 
 - Call it with the Bash tool in the foreground with a long timeout (7200000 ms), never in the background, and send nothing else until it returns.
-- `-m freetoken-ornith35` runs the diggers on this host's GPU: the gateway unloads the model of this session while they dig (about 15 s each way) and loads it back on your next request.
+- `-m xolotl-swift` runs the diggers on this host's GPU: the gateway unloads the model of this session while they dig (about 15 s each way) and loads it back on your next request.
 - Give several independent targets in one call: they share the slots.
 - `-t` is the limit per task in minutes; tasks beyond the free slots wait in a queue.
 

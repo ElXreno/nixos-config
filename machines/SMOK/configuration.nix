@@ -87,11 +87,8 @@
         enable = true;
         acOnly = true;
         pauseFor = [
-          "freetoken-ornith-backend"
-          "freetoken-ornith35-backend"
-          "strata-qwen-backend"
-          "strata-swift-backend"
           "xolotl-deepseek-backend"
+          "xolotl-swift-backend"
         ];
       };
 

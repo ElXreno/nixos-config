@@ -36,7 +36,7 @@ let
     '';
   };
 
-  backends = lib.filterAttrs (_: s: s.enable) { inherit (services) freetoken strata xolotl; };
+  backends = lib.filterAttrs (_: s: s.enable) { inherit (services) xolotl; };
 
   routes = lib.concatLists (
     lib.mapAttrsToList (
@@ -46,10 +46,7 @@ let
         model = i.servedModelName;
         inherit (i) port ctxSize;
         unit = "${backend}-${name}-backend.service";
-        toolSearch = lib.elem backend [
-          "strata"
-          "xolotl"
-        ];
+        toolSearch = backend == "xolotl";
       }) s.instances
     ) backends
   );

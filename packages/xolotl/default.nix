@@ -19,8 +19,8 @@ let
   src = fetchFromGitHub {
     owner = "ElXreno";
     repo = "Xolotl";
-    rev = "817e55d336a1ca7a0ba97fca11ecb5b085ccdd13";
-    hash = "sha256-xGAasiAeNfUBARzQghMKORPE8Oq4BpmlsU/SOIYA1W0=";
+    rev = "c4145421f0dfa0a134876b1be85389a6b77fa528";
+    hash = "sha256-Vv/tVFNfwB1Kzigk6YP/mTmSsn2ExRUc8btN3VddLAE=";
   };
 
   llamaCpp = applyPatches {
@@ -94,12 +94,16 @@ in
     (lib.cmakeFeature "CMAKE_CUDA_COMPILER_LAUNCHER" "${ccacheTools.launcher}")
   ];
 
-  ninjaFlags = [ "ds41_generate" ];
+  ninjaFlags = [
+    "ds41_generate"
+    "strata"
+  ];
 
   installPhase = ''
     runHook preInstall
 
     install -Dm755 ds41_generate $out/bin/ds41_generate
+    install -Dm755 strata $out/bin/strata
 
     share=$out/share/xolotl
     mkdir -p $share
@@ -109,9 +113,12 @@ in
     ln -s ${llamaCpp} $share/third_party/llama.cpp
     mkdir -p $share/build-xolotl
     ln -s $out/bin/ds41_generate $share/build-xolotl/ds41_generate
+    ln -s $out/bin/strata $share/build-xolotl/strata
 
     makeWrapper ${python.interpreter} $out/bin/xolotl-ds41-serve \
       --add-flags $share/tools/v41/serve/serve_ds41.py
+    makeWrapper ${python.interpreter} $out/bin/xolotl-serve \
+      --add-flags $share/serve/server.py
     makeWrapper ${python.interpreter} $out/bin/xolotl-extract-engram \
       --add-flags $share/tools/v41/extract_engram.py
 
