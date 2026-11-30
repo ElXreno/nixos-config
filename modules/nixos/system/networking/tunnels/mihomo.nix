@@ -452,6 +452,7 @@ in
           ];
           wantedBy = mkIf (!cfg.routes.autostart) (mkForce [ ]);
           restartTriggers = [ template ];
+          environment.DISABLE_LOOPBACK_DETECTOR = "true";
           serviceConfig = {
             Restart = "on-failure";
             RestartSec = 2;

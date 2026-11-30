@@ -359,6 +359,7 @@ in
                   "qualcomm.com"
                   "fragment.com"
                   "nvidia.com"
+                  "pages.dev"
 
                   "geosite:google"
                   "geosite:microsoft"
