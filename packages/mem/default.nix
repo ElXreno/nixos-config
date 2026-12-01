@@ -18,7 +18,7 @@ buildGoModule {
   };
 
   proxyVendor = true;
-  vendorHash = "sha256-AFIu2fb/a4T75T5T2Mtj4eg/q7Mwe948q40uHPxxFXs=";
+  vendorHash = "sha256-8m7lluxnSHSU2QoKivO2bt9p0+eeThR/R4ttJCoqmhc=";
 
   ldflags = [
     "-s"
