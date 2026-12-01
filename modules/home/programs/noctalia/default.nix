@@ -14,6 +14,8 @@ let
     mkForce
     mkEnableOption
     mkOption
+    optional
+    optionalAttrs
     types
     attrNames
     filterAttrs
@@ -24,6 +26,8 @@ let
     ;
   cfg = config.${namespace}.programs.noctalia;
   tomlFormat = pkgs.formats.toml { };
+  enabledPlugins = filterAttrs (_: plugin: plugin.enable) cfg.plugins;
+  hasPlugin = id: enabledPlugins ? ${id};
 
   pluginSource =
     id: plugin:
@@ -49,7 +53,7 @@ let
     mapAttrsToList (id: plugin: {
       name = last (splitString "/" id);
       path = pluginSource id plugin;
-    }) cfg.plugins
+    }) enabledPlugins
   );
 
   msg = command: "noctalia msg ${command}";
@@ -80,6 +84,9 @@ in
       type = types.attrsOf (
         types.submodule {
           options = {
+            enable = mkEnableOption "this plugin" // {
+              default = true;
+            };
             src = mkOption {
               type = types.path;
               description = "Plugin directory containing plugin.toml.";
@@ -173,11 +180,13 @@ in
           end = [
             "tray"
             "keyboard_layout"
-            "udiskie"
-            "tailnet"
-            "hassio"
-            "notifications"
-            "screen_recorder"
+          ]
+          ++ optional (hasPlugin "aristides/udiskie") "udiskie"
+          ++ optional (hasPlugin "rylos/tailnet") "tailnet"
+          ++ optional (hasPlugin "pozzoo/hassio") "hassio"
+          ++ [ "notifications" ]
+          ++ optional (hasPlugin "noctalia/screen_recorder") "screen_recorder"
+          ++ [
             "battery"
             "volume"
             "brightness"
@@ -223,12 +232,20 @@ in
             hide_artist = true;
             hide_when_no_media = true;
           };
+        }
+        // optionalAttrs (hasPlugin "aristides/udiskie") {
           udiskie.type = "aristides/udiskie:status";
+        }
+        // optionalAttrs (hasPlugin "rylos/tailnet") {
           tailnet = {
             type = "rylos/tailnet:bar";
             show_count = false;
           };
+        }
+        // optionalAttrs (hasPlugin "pozzoo/hassio") {
           hassio.type = "pozzoo/hassio:status";
+        }
+        // optionalAttrs (hasPlugin "noctalia/screen_recorder") {
           screen_recorder.type = "noctalia/screen_recorder:recorder";
         };
 
@@ -286,7 +303,7 @@ in
         };
 
         plugins = {
-          enabled = attrNames cfg.plugins;
+          enabled = attrNames enabledPlugins;
           auto_update = "none";
           source = [
             {
@@ -298,7 +315,7 @@ in
         };
 
         plugin_settings = mapAttrs (_: plugin: plugin.settings) (
-          filterAttrs (_: plugin: plugin.settings != { }) cfg.plugins
+          filterAttrs (_: plugin: plugin.settings != { }) enabledPlugins
         );
       };
     };
@@ -368,7 +385,7 @@ in
           action.spawn-sh = msg "annotate";
           hotkey-overlay.title = "Draw over the Screen (Noctalia)";
         };
-        "Mod+Ctrl+Shift+Print" = {
+        "Mod+Ctrl+Shift+Print" = mkIf (hasPlugin "noctalia/screen_recorder") {
           action.spawn-sh = msg "plugin noctalia/screen_recorder:service all toggle";
           hotkey-overlay.title = "Toggle Screen Recording (Noctalia)";
         };

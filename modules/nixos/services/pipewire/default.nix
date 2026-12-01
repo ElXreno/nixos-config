@@ -9,6 +9,7 @@
 let
   inherit (lib)
     mkIf
+    mkDefault
     mkEnableOption
     mkOption
     types
@@ -62,8 +63,8 @@ in
       ];
 
       extraConfig = {
-        client."80-resample"."stream.properties"."resample.quality" = 14;
-        pipewire-pulse."80-resample"."stream.properties"."resample.quality" = 14;
+        client."80-resample"."stream.properties"."resample.quality" = mkDefault 14;
+        pipewire-pulse."80-resample"."stream.properties"."resample.quality" = mkDefault 14;
         pipewire = {
           "80-low-latency"."context.properties" = {
             "default.clock.quantum" = cfg.quantum.min;

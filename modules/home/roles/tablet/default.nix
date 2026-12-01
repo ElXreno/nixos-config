@@ -79,6 +79,35 @@ in
   };
 
   config = mkIf cfg.enable {
+    ${namespace}.programs = {
+      firefox = {
+        allStyles = false;
+        styles = [ ];
+        settings = {
+          "gfx.webrender.layer-compositor" = false;
+          "gfx.content.skia-font-cache-size" = 8;
+          "webgl.max-size" = 4096;
+          "dom.ipc.processPrelaunch.enabled" = false;
+          "dom.ipc.processCount" = 2;
+          "dom.ipc.processCount.webIsolated" = 1;
+          "browser.tabs.min_inactive_duration_before_unload" = 300000;
+          "browser.cache.disk.metadata_memory_limit" = 2048;
+          "browser.cache.memory.max_entry_size" = 4096;
+          "browser.cache.jsbc_compression_level" = 0;
+          "media.av1.enabled" = false;
+          "media.mediasource.vp9.enabled" = false;
+        };
+      };
+
+      noctalia.plugins = {
+        "noctalia/screen_recorder".enable = false;
+        "cleboost/zed-provider".enable = false;
+        "aristides/udiskie".enable = false;
+        "pozzoo/hassio".enable = false;
+        "rylos/tailnet".settings.poll_interval = 60;
+      };
+    };
+
     systemd.user.services = {
       wvkbd = {
         Unit = {

@@ -20,5 +20,15 @@ in
     };
 
     hardware.sensor.iio.enable = true;
+
+    security.soteria.enable = false;
+    services = {
+      colord.enable = false;
+      pipewire.extraConfig = {
+        client."80-resample"."stream.properties"."resample.quality" = 4;
+        pipewire-pulse."80-resample"."stream.properties"."resample.quality" = 4;
+        pipewire."80-no-x11-bell"."context.properties"."module.x11.bell" = false;
+      };
+    };
   };
 }

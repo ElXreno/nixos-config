@@ -6,7 +6,12 @@
   ...
 }:
 let
-  inherit (lib) mkIf mkEnableOption mkForce;
+  inherit (lib)
+    mkIf
+    mkDefault
+    mkEnableOption
+    mkForce
+    ;
   cfg = config.${namespace}.desktop-environments.niri;
 in
 {
@@ -28,7 +33,7 @@ in
       power-profiles-daemon.enable = true;
       udisks2.enable = true;
       upower.enable = true;
-      colord.enable = true;
+      colord.enable = mkDefault true;
 
       greetd = {
         enable = true;
@@ -41,7 +46,7 @@ in
       };
     };
 
-    security.soteria.enable = true;
+    security.soteria.enable = mkDefault true;
 
     systemd.services.greetd.serviceConfig.Type = mkForce "simple";
     systemd.user.services.niri-flake-polkit.enable = false;

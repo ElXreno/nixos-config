@@ -17,9 +17,18 @@ in
   };
 
   config = mkIf cfg.enable {
-    services.udev.extraHwdb = ''
-      evdev:atkbd:dmi:*:svnPrestigio:pnMultipadVisconte2:*
-        KEYBOARD_KEY_db=prog1
-    '';
+    ${namespace}.system.hardware.ddc.enable = false;
+
+    boot.loader.efi.canTouchEfiVariables = false;
+
+    services.udev = {
+      extraHwdb = ''
+        evdev:atkbd:dmi:*:svnPrestigio:pnMultipadVisconte2:*
+          KEYBOARD_KEY_db=prog1
+      '';
+      extraRules = ''
+        ACTION=="add", SUBSYSTEM=="pci", KERNEL=="0000:00:15.0|0000:00:1a.0|0000:00:1b.0|0000:00:1c.1|0000:00:1c.2|0000:00:1c.3|0000:04:00.0", TEST=="power/control", ATTR{power/control}="auto"
+      '';
+    };
   };
 }

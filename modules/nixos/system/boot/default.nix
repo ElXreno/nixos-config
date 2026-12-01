@@ -34,7 +34,7 @@ in
       loader = mkIf cfg.setupBootloader (mkMerge [
         {
           timeout = if cfg.interactive then 3 else 0;
-          efi.canTouchEfiVariables = true;
+          efi.canTouchEfiVariables = lib.mkDefault true;
           grub.enable = false;
           systemd-boot = {
             enable = !cfg.uefi.secureBoot;
