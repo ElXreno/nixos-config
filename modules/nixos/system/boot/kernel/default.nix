@@ -78,6 +78,10 @@ in
             patch = ./patches/alc274-msi-alc1316-amps.patch;
           }
           {
+            name = "via-vt1802-clevo-s210tu-speaker";
+            patch = ./patches/via-vt1802-clevo-s210tu-speaker.patch;
+          }
+          {
             name = "iwlwifi-by-allow-he-eht";
             patch = ./patches/iwlwifi-by-allow-he-eht.patch;
           }

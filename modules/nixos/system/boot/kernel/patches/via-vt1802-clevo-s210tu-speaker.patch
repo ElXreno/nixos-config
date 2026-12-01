@@ -1,0 +1,109 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ElXreno <elxreno@gmail.com>
+Date: Tue, 1 Dec 2026 20:30:00 +0300
+Subject: [PATCH] ALSA: hda/via: Enable Class-D speaker output on Clevo S210TU
+
+On the Clevo S210TU (Prestigio Multipad Visconte 2, VIA VT1802S codec
+0x11068446, codec SSID 0x15580210), the internal Class-D speaker stays
+silent for PCM playback until bit 0 of AFG vendor register 0xfba is set
+(0x48 -> 0x49). Clearing pin 0x24's Pin-Ctl (as via_suspend() does via
+snd_hda_shutup_pins() on runtime D3/S3 or during headphone auto-mute)
+resets the internal Class-D PCM latch even though 0xfbc still reads back
+0x49, so the verb must be re-applied after pin 0x24 returns to D0 with
+PIN_OUT enabled.
+
+Add a HDA_CODEC_QUIRK entry for 1558:0210 chained to VIA_FIXUP_POWER_SAVE,
+call snd_hda_apply_fixup(..., HDA_FIXUP_ACT_INIT) at the end of via_init(),
+and re-arm 0x01 0xfba 0x49 after init, resume, auto-mute updates, and PCM
+playback open whenever the speaker is unmuted.
+---
+ sound/hda/codecs/via.c | 50 ++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 50 insertions(+)
+
+--- a/sound/hda/codecs/via.c	2026-12-01 20:32:13.575226279 +0300
++++ b/sound/hda/codecs/via.c	2026-12-01 20:32:44.506643000 +0300
+@@ -524,6 +524,8 @@
+ 
+ 	vt1708_update_hp_work(codec);
+ 
++	snd_hda_apply_fixup(codec, HDA_FIXUP_ACT_INIT);
++
+ 	return 0;
+ }
+ 
+@@ -894,6 +896,7 @@
+ 	VIA_FIXUP_INTMIC_BOOST,
+ 	VIA_FIXUP_ASUS_G75,
+ 	VIA_FIXUP_POWER_SAVE,
++	VIA_FIXUP_CLEVO_S210TU,
+ };
+ 
+ static void via_fixup_intmic_boost(struct hda_codec *codec,
+@@ -910,6 +913,46 @@
+ 		codec->power_save_node = 0;
+ }
+ 
++static void via_clevo_s210tu_enable_speaker(struct hda_codec *codec)
++{
++	struct via_spec *spec = codec->spec;
++
++	if (!spec->gen.speaker_muted)
++		snd_hda_codec_write(codec, codec->core.afg, 0, 0xfba, 0x49);
++}
++
++static void via_clevo_s210tu_automute_hook(struct hda_codec *codec)
++{
++	snd_hda_gen_update_outputs(codec);
++	via_clevo_s210tu_enable_speaker(codec);
++}
++
++static void via_clevo_s210tu_playback_pcm_hook(struct hda_pcm_stream *hinfo,
++					       struct hda_codec *codec,
++					       struct snd_pcm_substream *substream,
++					       int action)
++{
++	via_playback_pcm_hook(hinfo, codec, substream, action);
++	if (action == HDA_GEN_PCM_ACT_OPEN)
++		via_clevo_s210tu_enable_speaker(codec);
++}
++
++static void via_fixup_clevo_s210tu(struct hda_codec *codec,
++				   const struct hda_fixup *fix, int action)
++{
++	struct via_spec *spec = codec->spec;
++
++	switch (action) {
++	case HDA_FIXUP_ACT_PRE_PROBE:
++		spec->gen.automute_hook = via_clevo_s210tu_automute_hook;
++		spec->gen.pcm_playback_hook = via_clevo_s210tu_playback_pcm_hook;
++		break;
++	case HDA_FIXUP_ACT_INIT:
++		via_clevo_s210tu_enable_speaker(codec);
++		break;
++	}
++}
++
+ static const struct hda_fixup via_fixups[] = {
+ 	[VIA_FIXUP_INTMIC_BOOST] = {
+ 		.type = HDA_FIXUP_FUNC,
+@@ -928,6 +971,12 @@
+ 		.type = HDA_FIXUP_FUNC,
+ 		.v.func = via_fixup_power_save,
+ 	},
++	[VIA_FIXUP_CLEVO_S210TU] = {
++		.type = HDA_FIXUP_FUNC,
++		.v.func = via_fixup_clevo_s210tu,
++		.chained = true,
++		.chain_id = VIA_FIXUP_POWER_SAVE,
++	},
+ };
+ 
+ static const struct hda_quirk vt2002p_fixups[] = {
+@@ -935,6 +984,7 @@
+ 	SND_PCI_QUIRK(0x1043, 0x1487, "Asus G75", VIA_FIXUP_ASUS_G75),
+ 	SND_PCI_QUIRK(0x1043, 0x1c33, "Asus X55A", VIA_FIXUP_POWER_SAVE),
+ 	SND_PCI_QUIRK(0x1043, 0x8532, "Asus X202E", VIA_FIXUP_INTMIC_BOOST),
++	HDA_CODEC_QUIRK(0x1558, 0x0210, "Clevo S210TU", VIA_FIXUP_CLEVO_S210TU),
+ 	SND_PCI_QUIRK_VENDOR(0x1558, "Clevo", VIA_FIXUP_POWER_SAVE),
+ 	{}
+ };
