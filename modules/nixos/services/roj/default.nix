@@ -25,7 +25,7 @@ let
   cfg = config.${namespace}.services.roj;
   ports = config.${namespace}.ports;
   netns = config.vpnNamespaces.airvpn;
-  stores = [ "clickhouse.service" ] ++ optional cfg.web.engine "manticore.service";
+  stores = [ "clickhouse.service" ];
   afterStores = {
     wants = stores;
     after = stores;
@@ -125,7 +125,6 @@ in
         default = "weekly";
         description = "When to retrain and publish the linear classifier model, as a systemd calendar expression.";
       };
-      engine = mkEnableOption "full-text search of the roj pages in a local Manticore Search server";
       reindexMemory = mkOption {
         type = types.ints.positive;
         default = 15000000000;
@@ -186,7 +185,6 @@ in
             enable = true;
             allowedNetworks = [ netns.namespaceAddress ];
           };
-          manticore.enable = mkIf (cfg.web.enable && cfg.web.engine) true;
           monitoring.agent.targets.roj = {
             host = netns.namespaceAddress;
             port = ports.roj-metrics;
@@ -320,7 +318,6 @@ in
             addr = "127.0.0.1:${toString ports.clickhouse-native}";
             httpUrl = "http://127.0.0.1:${toString ports.clickhouse-http}";
           };
-          manticore = mkIf cfg.web.engine "127.0.0.1:${toString ports.manticore-mysql}";
           tmdbTokenFile = mkIf cfg.web.posters config.clan.core.vars.generators.roj-tmdb.files.token.path;
           trustedDevices =
             cfg.web.trustedDevices
@@ -354,7 +351,6 @@ in
           afterStores // { serviceConfig.CPUWeight = 20; }
         );
         roj-retrain = mkIf (hasDomain && cfg.web.classifier && cfg.web.retrain != null) afterStores;
-        roj-web-mirror = mkIf (hasDomain && cfg.web.engine) afterStores;
       };
 
       vpnNamespaces.airvpn = {
