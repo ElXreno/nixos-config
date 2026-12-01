@@ -19,6 +19,7 @@ let
     types
     attrNames
     filterAttrs
+    getExe
     last
     mapAttrs
     mapAttrsToList
@@ -56,10 +57,26 @@ let
     }) enabledPlugins
   );
 
-  msg = command: "noctalia msg ${command}";
+  noctaliaMsg =
+    pkgs.runCommand "noctalia-msg"
+      {
+        nativeBuildInputs = [ pkgs.gcc ];
+        meta.mainProgram = "noctalia-msg";
+      }
+      ''
+        mkdir -p "$out/bin"
+        cc -O2 -Wall -Wextra -Werror -o "$out/bin/noctalia-msg" ${./noctalia-msg.c}
+      '';
+
+  msg = command: [ (getExe noctaliaMsg) ] ++ splitString " " command;
   lockedMsg = command: {
-    action.spawn-sh = msg command;
+    action.spawn = msg command;
     allow-when-locked = true;
+  };
+  lockedRepeatMsg = command: {
+    action.spawn = msg command;
+    allow-when-locked = true;
+    cooldown-ms = 50;
   };
 
   idlePowerProfile = pkgs.writeShellScript "idle-power-profile" ''
@@ -358,44 +375,44 @@ in
     programs.niri.settings = mkIf config.${namespace}.desktop-environments.niri.enable {
       binds = {
         "Mod+D" = {
-          action.spawn-sh = msg "panel-toggle launcher";
+          action.spawn = msg "panel-toggle launcher";
           hotkey-overlay.title = "Open Application Launcher (Noctalia)";
         };
         "Mod+Shift+C" = {
-          action.spawn-sh = msg "panel-toggle clipboard";
+          action.spawn = msg "panel-toggle clipboard";
           hotkey-overlay.title = "Open Clipboard History (Noctalia)";
         };
         "Mod+Shift+L" = {
-          action.spawn-sh = msg "session lock";
+          action.spawn = msg "session lock";
           hotkey-overlay.title = "Lock the Screen (Noctalia)";
         };
         "Mod+Shift+I" = {
-          action.spawn-sh = msg "caffeine-toggle";
+          action.spawn = msg "caffeine-toggle";
           hotkey-overlay.title = "Toggle Idle Inhibitor (Noctalia)";
         };
         "Print" = {
-          action.spawn-sh = msg "screenshot-region";
+          action.spawn = msg "screenshot-region";
           hotkey-overlay.title = "Screenshot a Region (Noctalia)";
         };
         "Ctrl+Print" = {
-          action.spawn-sh = msg "screenshot-fullscreen";
+          action.spawn = msg "screenshot-fullscreen";
           hotkey-overlay.title = "Screenshot the Screen (Noctalia)";
         };
         "Shift+Print" = {
-          action.spawn-sh = msg "annotate";
+          action.spawn = msg "annotate";
           hotkey-overlay.title = "Draw over the Screen (Noctalia)";
         };
         "Mod+Ctrl+Shift+Print" = mkIf (hasPlugin "noctalia/screen_recorder") {
-          action.spawn-sh = msg "plugin noctalia/screen_recorder:service all toggle";
+          action.spawn = msg "plugin noctalia/screen_recorder:service all toggle";
           hotkey-overlay.title = "Toggle Screen Recording (Noctalia)";
         };
 
-        "XF86AudioRaiseVolume" = lockedMsg "volume-up";
-        "XF86AudioLowerVolume" = lockedMsg "volume-down";
+        "XF86AudioRaiseVolume" = lockedRepeatMsg "volume-up";
+        "XF86AudioLowerVolume" = lockedRepeatMsg "volume-down";
         "XF86AudioMute" = lockedMsg "volume-mute";
         "XF86AudioMicMute" = lockedMsg "mic-mute";
-        "XF86MonBrightnessUp" = lockedMsg "brightness-up";
-        "XF86MonBrightnessDown" = lockedMsg "brightness-down";
+        "XF86MonBrightnessUp" = lockedRepeatMsg "brightness-up";
+        "XF86MonBrightnessDown" = lockedRepeatMsg "brightness-down";
       };
 
       layer-rules = mkBefore [

@@ -50,7 +50,7 @@ mapfile -t socks < <(
 for sock in "${socks[@]}"; do
   keys=$(SSH_AUTH_SOCK=$sock timeout 2 ssh-add -L 2>/dev/null) || continue
   if [[ $keys == *"$blob"* ]]; then
-    SSH_AUTH_SOCK=$sock exec ssh-keygen "$@"
+    SSH_AUTH_SOCK=$sock ssh-keygen "$@" && exit 0
   fi
 done
 
