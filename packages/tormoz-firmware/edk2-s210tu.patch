@@ -1,0 +1,41 @@
+diff --git a/UefiPayloadPkg/UefiPayloadPkg.dsc b/UefiPayloadPkg/UefiPayloadPkg.dsc
+index 7a028eb129..ea779334e2 100644
+--- a/UefiPayloadPkg/UefiPayloadPkg.dsc
++++ b/UefiPayloadPkg/UefiPayloadPkg.dsc
+@@ -1317,6 +1317,7 @@
+ 
+   UefiPayloadPkg/BlSupportDxe/BlSupportDxe.inf
+   UefiPayloadPkg/EcAcpiBatteryStatusDxe/EcAcpiBatteryStatusDxe.inf
++  UefiPayloadPkg/TabletButtonsDxe/TabletButtonsDxe.inf
+ 
+   #
+   # SMBIOS Support
+diff --git a/UefiPayloadPkg/UefiPayloadPkg.fdf b/UefiPayloadPkg/UefiPayloadPkg.fdf
+index 9c6ad64fdb..950c650c53 100644
+--- a/UefiPayloadPkg/UefiPayloadPkg.fdf
++++ b/UefiPayloadPkg/UefiPayloadPkg.fdf
+@@ -157,16 +157,6 @@ APRIORI DXE {
+         !if "X64" in $(ARCH)
+         INF UefiPayloadPkg/PlatformGopPolicy/PlatformGopPolicy.inf
+         !endif
+-        FILE DRIVER = FF0C8745-3270-4439-B74F-3E45F8C77064 {
+-          SECTION DXE_DEPEX_EXP = {gPlatformGOPPolicyGuid}
+-          SECTION PE32 = UefiPayloadPkg/IntelGopDriver.efi
+-          SECTION UI = "IntelGopDriver"
+-        }
+-
+-        FILE FREEFORM = 878AC2CC-5343-46F2-B563-51F89DAF56BA {
+-          SECTION RAW = UefiPayloadPkg/vbt.bin
+-          SECTION UI = "IntelGopVbt"
+-        }
+     !else
+         INF UefiPayloadPkg/GraphicsOutputDxe/GraphicsOutputDxe.inf
+     !endif
+@@ -351,6 +341,7 @@ INF MdeModulePkg/Universal/TimeDateSettingsDxe/TimeDateSettingsDxe.inf
+ INF MdeModulePkg/Universal/EbcDxe/EbcDxe.inf
+ INF UefiPayloadPkg/BlSupportDxe/BlSupportDxe.inf
+ INF UefiPayloadPkg/EcAcpiBatteryStatusDxe/EcAcpiBatteryStatusDxe.inf
++INF UefiPayloadPkg/TabletButtonsDxe/TabletButtonsDxe.inf
+ 
+ INF MdeModulePkg/Universal/SmbiosDxe/SmbiosDxe.inf
+ !if $(BOOTSPLASH_IMAGE)

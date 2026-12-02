@@ -1,0 +1,38 @@
+## @file
+#  S210TU tablet hardware buttons (Volume Up/Down GPIO + EC Power button)
+#  SimpleTextInput/Ex console driver for UEFI Setup and systemd-boot.
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = TabletButtonsDxe
+  FILE_GUID                      = 6C3A41E8-9D2B-4F52-B104-521070000001
+  MODULE_TYPE                    = UEFI_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = TabletButtonsDxeEntry
+
+[Sources]
+  TabletButtonsDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  IoLib
+  MemoryAllocationLib
+  TimerLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Protocols]
+  gEfiDevicePathProtocolGuid                    ## PRODUCES
+  gEfiSimpleTextInProtocolGuid                  ## PRODUCES
+  gEfiSimpleTextInputExProtocolGuid             ## PRODUCES
+
+[Guids]
+  gEfiConsoleInDeviceGuid                       ## PRODUCES
+  gEfiEventExitBootServicesGuid                 ## CONSUMES

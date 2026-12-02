@@ -20,8 +20,6 @@ in
   config = mkIf cfg.enable {
     ${namespace}.system.hardware.ddc.enable = false;
 
-    boot.loader.efi.canTouchEfiVariables = false;
-
     services.udev = {
       extraHwdb = ''
         evdev:atkbd:dmi:*:svnPrestigio:pnMultipadVisconte2:*
