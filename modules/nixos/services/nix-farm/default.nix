@@ -55,7 +55,7 @@ let
       };
       runtimeInputs = [ pkgs.openssl ];
       script = ''
-        openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+        openssl req -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -nodes \
           -subj "/CN=${cn}" -keyout "$out/key.pem" -out request.pem
         printf 'subjectAltName=%s\nextendedKeyUsage=serverAuth,clientAuth\n' "${san}" > extensions
         openssl x509 -req -in request.pem -days 3650 -extfile extensions \
@@ -136,7 +136,7 @@ in
           };
           runtimeInputs = [ pkgs.openssl ];
           script = ''
-            openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
+            openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -nodes -days 3650 \
               -subj "/CN=nix-farm" \
               -addext "basicConstraints=critical,CA:TRUE" \
               -addext "keyUsage=critical,keyCertSign,cRLSign" \

@@ -125,7 +125,10 @@
 
     nix-optimized.url = "github:ElXreno/nix-optimized";
 
-    nix-keenetic.url = "github:ElXreno/nix-keenetic";
+    nix-keenetic = {
+      url = "github:ElXreno/nix-keenetic";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
 
     nixflix = {
       url = "github:kiriwalawren/nixflix";
@@ -233,6 +236,10 @@
 
           nix-minecraft.patches = [
             ./patches/nix-minecraft-fetch-curseforge-modpack.patch
+          ];
+
+          nix-grpc-store.patches = [
+            ./patches/nix-grpc-store-tls13.patch
           ];
 
           niri = {

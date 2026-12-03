@@ -53,7 +53,7 @@ in
     };
 
     clan.core.vars.generators.matrix-mas-ec-key = {
-      files.ec-prime256v1 = {
+      files.ec-secp384r1 = {
         secret = true;
         restartUnits = [ "matrix-authentication-service.service" ];
       };
@@ -61,9 +61,9 @@ in
       script = ''
         openssl genpkey \
           -algorithm EC \
-          -pkeyopt ec_paramgen_curve:P-256 \
+          -pkeyopt ec_paramgen_curve:P-384 \
           -pkeyopt ec_param_enc:named_curve \
-          -out "$out/ec-prime256v1"
+          -out "$out/ec-secp384r1"
       '';
     };
 
@@ -98,7 +98,7 @@ in
         shared-secret = vars.matrix-mas-shared-secret.files.secret.path;
         encryption = vars.matrix-mas-encryption.files.encryption.path;
         rsa = vars.matrix-mas-rsa-key.files.rsa.path;
-        ec-prime256v1 = vars.matrix-mas-ec-key.files.ec-prime256v1.path;
+        ec-secp384r1 = vars.matrix-mas-ec-key.files.ec-secp384r1.path;
       };
 
       settings = {
@@ -160,8 +160,8 @@ in
               key_file = credential "rsa";
             }
             {
-              kid = "ec-prime256v1-2026-04";
-              key_file = credential "ec-prime256v1";
+              kid = "ec-secp384r1-2026-12";
+              key_file = credential "ec-secp384r1";
             }
           ];
         };

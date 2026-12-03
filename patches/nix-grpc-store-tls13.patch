@@ -1,0 +1,45 @@
+diff --git a/nixos/lb.nix b/nixos/lb.nix
+index 36a5787..e4bd147 100644
+--- a/nixos/lb.nix
++++ b/nixos/lb.nix
+@@ -49,6 +49,16 @@ let
+     };
+   caSds = name: caFile: sds name (builtins.dirOf (toString caFile)) { validation_context.trusted_ca = file caFile; };
+ 
++  tlsParams = {
++    tls_minimum_protocol_version = "TLSv1_3";
++    tls_maximum_protocol_version = "TLSv1_3";
++    ecdh_curves = [
++      "X25519MLKEM768"
++      "X25519"
++      "P-384"
++    ];
++  };
++
+   upstreamTls = upstreamTlsFor cfg.tls.upstream.sni;
+   upstreamTlsFor = sni: lib.optionalAttrs (cfg.tls.upstream.certFile != null) {
+     transport_socket = {
+@@ -56,6 +66,7 @@ let
+       typed_config = {
+         "@type" = "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext";
+         common_tls_context = {
++          tls_params = tlsParams;
+           alpn_protocols = [ "h2" ];
+           tls_certificate_sds_secret_configs = [
+             (certSds "lb" cfg.tls.upstream.certFile cfg.tls.upstream.keyFile)
+@@ -104,6 +115,7 @@ let
+       typed_config = {
+         "@type" = "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext";
+         common_tls_context = {
++          tls_params = tlsParams;
+           alpn_protocols = [ "h2" ];
+           tls_certificate_sds_secret_configs = [ (certSds "lb" cfg.tls.certFile cfg.tls.keyFile) ];
+         }
+@@ -341,6 +353,7 @@ let
+         "@type" = "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext";
+         require_client_certificate = true;
+         common_tls_context = {
++          tls_params = tlsParams;
+           tls_certificate_sds_secret_configs = [ (certSds "lb" cfg.tls.certFile cfg.tls.keyFile) ];
+           validation_context_sds_secret_config = caSds "ca" cfg.tls.upstream.caFile;
+         };

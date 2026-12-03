@@ -1,15 +1,28 @@
-{ inputs, lib, ... }:
+{
+  inputs,
+  lib,
+  clanMeta,
+  ...
+}:
 let
   inherit (lib) concatMapAttrs filterAttrs mapAttrs;
 
   names = filterAttrs (_: type: type == "directory") (builtins.readDir ../routers);
+
+  inherit
+    (import ../nixpkgs.nix {
+      inherit inputs;
+      namespace = clanMeta.name;
+    } "aarch64-linux")
+    overlays
+    ;
 
   mkRouters =
     buildPlatform:
     mapAttrs (
       name: _:
       inputs.nix-keenetic.lib.keeneticSystem {
-        inherit buildPlatform;
+        inherit buildPlatform overlays;
         modules = [ ../routers/${name} ];
       }
     ) names;

@@ -20,29 +20,27 @@ in
     clan.core.vars.generators.dnscrypt-proxy-local-doh = {
       share = true;
 
-      files."localhost.pem".secret = true;
+      files."localhost.pem" = {
+        secret = true;
+        restartUnits = [ "dnscrypt-proxy.service" ];
+      };
       files."ca.pem".secret = false;
 
       script = ''
-        # Generate CA
-        openssl req -x509 -nodes -newkey rsa:2048 -days 5000 -sha256 \
+        openssl req -x509 -nodes -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -days 5000 -sha384 \
           -keyout ca-key.pem -out ca-cert.pem \
           -subj "/CN=dnscrypt-proxy Local CA"
 
-        # Generate server key + CSR
-        openssl req -nodes -newkey rsa:2048 \
+        openssl req -nodes -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 \
           -keyout server-key.pem -out server.csr \
           -subj "/CN=localhost"
 
-        # Sign server cert with CA (include SANs)
         openssl x509 -req -in server.csr \
           -CA ca-cert.pem -CAkey ca-key.pem -CAcreateserial \
-          -out server-cert.pem -days 5000 -sha256 \
+          -out server-cert.pem -days 5000 -sha384 \
           -extfile <(printf "subjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1")
 
-        # Combined key+cert for dnscrypt-proxy
         cat server-key.pem server-cert.pem > "$out/localhost.pem"
-        # CA cert for system trust store
         cp ca-cert.pem "$out/ca.pem"
       '';
 

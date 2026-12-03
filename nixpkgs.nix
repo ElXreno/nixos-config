@@ -44,6 +44,8 @@ let
 
 in
 rec {
+  overlays = mkOverlays;
+
   pkgs = import inputs.nixpkgs {
     inherit system;
 

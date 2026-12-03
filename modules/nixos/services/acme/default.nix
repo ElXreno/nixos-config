@@ -18,6 +18,7 @@ in
       acceptTerms = true;
       defaults = {
         email = "elxreno@gmail.com";
+        keyType = "ec384";
         dnsProvider = "cloudflare";
         extraLegoFlags = [ "--dns.propagation.wait=60s" ];
         credentialFiles.CLOUDFLARE_DNS_API_TOKEN_FILE =
