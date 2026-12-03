@@ -38,7 +38,11 @@ in
           authorizedKeys = config.users.users.${config.${namespace}.primaryUser}.openssh.authorizedKeys.keys;
           hostKeys = [
             config.clan.core.vars.generators.openssh.files."ssh.id_ed25519".path
-          ];
+          ]
+          ++ lib.optional (
+            config.clan.core.vars.generators ? openssh-mldsa44-ed25519
+            && config.clan.core.vars.generators.openssh-mldsa44-ed25519.files."ssh.id_mldsa44_ed25519.pub".exists
+          ) config.clan.core.vars.generators.openssh-mldsa44-ed25519.files."ssh.id_mldsa44_ed25519".path;
         };
       };
 

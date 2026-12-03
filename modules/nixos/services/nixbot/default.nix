@@ -104,7 +104,7 @@ in
       };
       runtimeInputs = [ pkgs.openssh ];
       script = ''
-        ssh-keygen -t ed25519 -N "" -C "nixbot@${config.clan.core.settings.machine.name}" -f "$out/key"
+        ssh-keygen -t ecdsa -b 521 -N "" -C "nixbot@${config.clan.core.settings.machine.name}" -f "$out/key"
       '';
     };
 

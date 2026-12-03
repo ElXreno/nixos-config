@@ -123,11 +123,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795400562,
-        "narHash": "sha256-xgpc2Vy990VyvNaHlHBrbyydLNPvfGSudVDa5f6le88=",
+        "lastModified": 1796303657,
+        "narHash": "sha256-luujTcTjShYeM2j+uqyI+D70eeIdzH2la7M/GzEgD0Q=",
         "owner": "ElXreno",
         "repo": "clan-core",
-        "rev": "6f5c67b3b679c851f365eb98973fd28f5408a88b",
+        "rev": "e8b3371bc866d2f1efdd8c8ec5a7d5f5fa5a0809",
         "type": "github"
       },
       "original": {

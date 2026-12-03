@@ -19,6 +19,7 @@ in
       enableDefaultConfig = false;
       settings = {
         "*" = {
+          HostKeyAlgorithms = "^ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519";
           ServerAliveInterval = 10;
           ServerAliveCountMax = 3;
           SetEnv.TERM = "xterm-256color";

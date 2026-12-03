@@ -64,6 +64,7 @@
                 users.users.elxreno.openssh.authorizedKeys.keys = with import ./_ssh-keys.nix; [
                   desktop
                   gmail
+                  pq
                   yubikey
                 ];
               }
