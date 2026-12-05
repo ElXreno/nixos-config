@@ -121,20 +121,34 @@ let
     ++ [ ({ equals = "100%"; } // tone 10) ]
     ++ map (d: { starts_with = toString d; } // tone d) tens;
 
-  agentRows = label: [
+  agentRows = label: extraTokens: [
     [
       "state_icon"
       "workspace"
       "tab"
     ]
-    [
-      label
-      {
-        token = "$ctx";
-        rules = ctxRules;
-      }
-      "$busy"
-    ]
+    (
+      [
+        label
+        {
+          token = "$ctx";
+          rules = ctxRules;
+        }
+      ]
+      ++ extraTokens
+      ++ [ "$busy" ]
+    )
+  ];
+
+  agyExtraTokens = with config.lib.stylix.colors.withHashtag; [
+    {
+      token = "$sub";
+      fg = base0D;
+    }
+    {
+      token = "$bg";
+      dim = true;
+    }
   ];
 
   phoneCfg = cfg.integrations.claude.phoneNotifications;
@@ -365,10 +379,10 @@ in
             ];
 
             sidebar.agents = {
-              rows = mkDefault (agentRows "agent");
+              rows = mkDefault (agentRows "agent" [ ]);
               rows_by_agent = {
-                claude = mkDefault (agentRows "terminal_title_stripped");
-                agy = mkDefault (agentRows "terminal_title_stripped");
+                claude = mkDefault (agentRows "terminal_title_stripped" [ ]);
+                agy = mkDefault (agentRows "terminal_title_stripped" agyExtraTokens);
               };
             };
           };
