@@ -254,6 +254,8 @@ in
         source = ../claude-code/skills/digger;
       };
       ".gemini/config/skills/reverse-engineer-anything".source = pkgs.${namespace}.rea-full.skill;
+      ".gemini/config/skills/ghidra-firmware-patching".source =
+        ../claude-code/skills/ghidra-firmware-patching;
       ".gemini/config/skills/investigate/SKILL.md".source = investigateSkill;
 
       ".gemini/config/agents/researcher.md".source =

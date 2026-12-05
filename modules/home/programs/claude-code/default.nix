@@ -124,6 +124,7 @@ in
       skills.exhaustive-sweep = ./skills/exhaustive-sweep;
       skills.digger = mkIf osConfig.${namespace}.services.digger.enable ./skills/digger;
       skills.reverse-engineer-anything = pkgs.${namespace}.rea-full.skill;
+      skills.ghidra-firmware-patching = ./skills/ghidra-firmware-patching;
 
       plugins.claude-security = "${officialPlugins}/plugins/claude-security";
       plugins.frontend-design = "${officialPlugins}/plugins/frontend-design";
