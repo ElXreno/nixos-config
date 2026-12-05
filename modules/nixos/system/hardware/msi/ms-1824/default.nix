@@ -252,15 +252,15 @@ in
           }
           {
             temp_c = 53;
-            rpm = 2200;
+            rpm = 2300;
           }
           {
             temp_c = 57;
-            rpm = 2600;
+            rpm = 2800;
           }
           {
-            temp_c = 62;
-            rpm = 2600;
+            temp_c = 61;
+            rpm = 3100;
           }
           {
             temp_c = 64;
@@ -277,7 +277,7 @@ in
       osd.enable = true;
       settings = {
         apex_on_ac = true;
-        charge_limit = 70;
+        charge_limit = 50;
         cooler_boost = {
           auto = true;
           cpu_c = 100;
