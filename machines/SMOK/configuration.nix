@@ -127,7 +127,16 @@
 
   boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
 
-  boot.kernelParams = [ "pstore.kmsg_bytes=65536" ];
+  boot.kernelParams = [
+    "pstore.kmsg_bytes=65536"
+    "spl.spl_kmem_cache_magazine_size=4"
+    "zfs.dbuf_cache_max_bytes=134217728"
+    "zfs.zfs_arc_average_blocksize=32768"
+    "zfs.zfs_arc_dnode_limit=536870912"
+    "zfs.zfs_arc_min=536870912"
+    "zfs.metaslab_unload_delay_ms=60000"
+    "zfs.metaslab_preload_limit=4"
+  ];
 
   boot.kernel.sysctl = {
     "kernel.hardlockup_all_cpu_backtrace" = 1;
