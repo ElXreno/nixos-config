@@ -62,6 +62,10 @@
             port = 8101;
             backendPort = 18101;
             ctxSize = 524288;
+            extraArgs = [
+              "--vram-margin"
+              "1.3"
+            ];
             environment = {
               STRATA_ZFS_ARC = "1";
               STRATA_TIER_BATCH_PCIE = "0.5";
@@ -73,16 +77,27 @@
               STRATA_PASSV_FPRED = "1";
               STRATA_PASSV_AHEAD = "1";
               STRATA_PASSV_CONC = "2";
+              STRATA_HIT_PAR = "1";
+              STRATA_SHEXP_GLU = "1";
+              STRATA_INPUT_PACK = "1";
               STRATA_ENG_ASYNC = "1";
               STRATA_SERVE_KEEP_TIGHT = "1";
               STRATA_CHUNK_CPU = "1";
               STRATA_CHUNK_CPU_FRAC = "0.70";
               STRATA_CHUNK_CPU_MAXTOK = "16";
               STRATA_CHUNK_CPU_MAXN = "3500";
-              STRATA_SERVE_REGROW_FREE_GIB = "0.3";
+              STRATA_SERVE_REGROW_FREE_GIB = "1.0";
+              STRATA_SERVE_PREFIX_SAVE = "1";
               STRATA_PREFIX_CACHE_SAVE_GAP = "16384";
+              STRATA_DENSE_REQUANT_HEAD = "0";
+              XOLOTL_UMWAIT_SYNC = "c01";
             };
-            settings.api_monitor = true;
+            settings = {
+              api_monitor = true;
+              loop_guard = false;
+              reasoning_close_retry = true;
+              anthropic_thinking = "on_request";
+            };
             webSearch.searxng = "http://127.0.0.1:${toString config.${namespace}.ports.searxng}";
           };
       };

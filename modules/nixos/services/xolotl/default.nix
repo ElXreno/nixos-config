@@ -88,13 +88,16 @@ let
       ++ i.extraArgs;
       cwd = cfg.stateDir;
       inherit (i) tokenizer;
+      arch = "deepseek41";
       model_name = i.servedModelName;
       log = "${cfg.stateDir}/${name}.log";
       gpu = 0;
       sampling = {
         temperature = 1;
-        top_p = 0.95;
+        top_p = 1;
       };
+      fit_max_tokens = true;
+      answer_room = i.answerRoom;
       reasoning_budget_tokens = i.reasoningBudget;
       env = {
         STRATA_BUILD_DIR = "${cfg.package}/share/xolotl/build-xolotl";
@@ -106,6 +109,7 @@ let
         STRATA_WIDE_PROMPT = "1";
         DS4_LOCK = "${cfg.stateDir}/${name}.lock";
       }
+      // lib.optionalAttrs i.vision.enable { STRATA_ROUTE_FUSE = "2"; }
       // lib.optionalAttrs (i.dspark != null) { STRATA_SERVE_DSPARK = i.dspark; }
       // lib.optionalAttrs (i.shadow != [ ]) { XOLOTL_SHADOW = lib.concatStringsSep ":" i.shadow; }
       // lib.optionalAttrs i.umwaitSync { XOLOTL_UMWAIT_SYNC = "1"; }
@@ -205,6 +209,7 @@ let
         top_k = 20;
       };
       fit_max_tokens = true;
+      answer_room = i.answerRoom;
       reasoning_budget_tokens = i.reasoningBudget;
       env = i.environment;
     }
@@ -444,9 +449,14 @@ let
           description = "Prompt tokens read per batch, at most; the engine narrows it to the VRAM that is free.";
         };
         reasoningBudget = mkOption {
-          type = types.int;
-          default = 32768;
-          description = "Thinking tokens allowed per reply unless a request sets its own.";
+          type = types.ints.unsigned;
+          default = 0;
+          description = "Thinking tokens allowed per reply unless a request sets its own; 0 disables the cap.";
+        };
+        answerRoom = mkOption {
+          type = types.bool;
+          default = false;
+          description = "Whether Xolotl closes thinking at 75% of max_tokens when no thinking budget is set (answer_room).";
         };
         umwaitSync = mkOption {
           type = types.bool;
@@ -594,7 +604,10 @@ in
             iproute2
             util-linux
           ];
-          environment.HOME = cfg.stateDir;
+          environment = {
+            HOME = cfg.stateDir;
+            STRATA_TEXT_LOG = "0";
+          };
           serviceConfig = {
             ExecStart = runner name i;
             ReadWritePaths = [ cfg.stateDir ] ++ cacheDirs i;
