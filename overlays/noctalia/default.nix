@@ -18,6 +18,8 @@ in
       (prevAttrs: {
         patches = (prevAttrs.patches or [ ]) ++ [
           ./zfs-arc-lru.patch
+          ./media-art-cache-dir.patch
+          ./icon-resolver-cache-test-coarse-mtime.patch
         ];
         postFixup = prevAttrs.postFixup + ''
           wrapProgram $out/bin/noctalia \

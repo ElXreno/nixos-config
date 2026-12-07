@@ -220,6 +220,19 @@ in
               };
             };
 
+            systemd.tmpfiles.settings."10-crowdsec" = lib.genAttrs (map
+              (name: "${config.services.crowdsec.settings.config.config_paths.plugin_dir}/notification-${name}")
+              [
+                "dummy"
+                "email"
+                "file"
+                "http"
+                "sentinel"
+                "slack"
+                "splunk"
+              ]
+            ) (_: lib.mkForce { r = { }; });
+
             systemd.services = {
               crowdsec = {
                 after = [

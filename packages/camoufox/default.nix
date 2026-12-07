@@ -86,6 +86,7 @@ let
     nativeBuildInputs = [ makeWrapper ];
 
     postInstall = ''
+      ${nodejs_24}/bin/node ${./patch-idle-timeout.mjs} $out/lib/node_modules/camoufox-cli/node_modules/playwright-core/lib/coreBundle.js
       wrapProgram $out/bin/camoufox-cli \
         --set CAMOUFOX_EXECUTABLE_PATH ${camoufox}/lib/camoufox/camoufox-bin \
         --set PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD 1 \

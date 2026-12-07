@@ -280,6 +280,7 @@ let
           ];
           wantedBy = [ "multi-user.target" ];
           unitConfig.RequiresMountsFor = [ vol.cache.dir ];
+          environment._RJEM_MALLOC_CONF = "background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0,narenas:4";
           serviceConfig = {
             User = vol.user;
             ExecStart = getExe server;
@@ -303,6 +304,7 @@ let
           after = [ "${unit}.service" ];
           wantedBy = [ "multi-user.target" ];
           path = [ "/run/wrappers" ];
+          environment._RJEM_MALLOC_CONF = "background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0,narenas:2";
           serviceConfig = {
             User = vol.user;
             ExecStartPre = [

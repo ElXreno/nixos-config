@@ -1,0 +1,13 @@
+diff --git a/tests/icon_resolver_cache_test.cpp b/tests/icon_resolver_cache_test.cpp
+index 9c8b4a2..1f56136 100644
+--- a/tests/icon_resolver_cache_test.cpp
++++ b/tests/icon_resolver_cache_test.cpp
+@@ -156,7 +156,7 @@ int main() {
+   const std::string validCache = writer.build(1, dirs, icons);
+ 
+   // gtk-update-icon-cache leaves the directories older than the cache file.
+-  const auto cacheTime = fs::file_time_type::clock::now();
++  const auto cacheTime = fs::file_time_type::clock::now() - std::chrono::seconds(10);
+   const auto writeCache = [&](std::string_view contents) {
+     fs::remove(cacheFile);
+     writeFile(cacheFile, contents);

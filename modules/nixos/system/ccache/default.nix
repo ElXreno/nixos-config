@@ -161,6 +161,8 @@ in
       text = ''
         [Mount]
         LimitNOFILE=1048576
+        Environment=MALLOC_ARENA_MAX=2
+        Environment=MALLOC_TRIM_THRESHOLD_=131072
       '';
     };
 
