@@ -1,6 +1,7 @@
 {
   config,
   namespace,
+  pkgs,
   ...
 }:
 
@@ -44,6 +45,18 @@
         gpu.nvidia = {
           eglWayland2.enable = false;
           fp8BlockScale.enable = true;
+          dynamicBoost.extraWatts = 25;
+          vbiosOverride = {
+            enable = true;
+            pci = "0000:02:00.0";
+            stockRom = pkgs.requireFile {
+              name = "smok-vbios-98.03.A2.00.20.rom";
+              hash = "sha256-tw6mgmmn3okP9R5GfizwGlP89VdVdbWvM+xhjgQt83I=";
+              message = "Add SMOK stock VBIOS 98.03.A2.00.20 with nix-store --add-fixed sha256 smok-vbios-98.03.A2.00.20.rom";
+            };
+            size = 1961983;
+            edits.power_max_w = 200;
+          };
           overclock = {
             enable = true;
             freqOffset = 250;

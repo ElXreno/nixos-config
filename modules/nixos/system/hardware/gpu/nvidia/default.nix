@@ -13,9 +13,12 @@ let
     mkOption
     filter
     splitString
+    concatLists
     concatStringsSep
     elem
+    escapeShellArgs
     hasInfix
+    mapAttrsToList
     optional
     optionalAttrs
     optionalString
@@ -23,6 +26,7 @@ let
     versionAtLeast
     ;
   cfg = config.${namespace}.system.hardware.gpu.nvidia;
+  vbiosCfg = cfg.vbiosOverride;
   igpuIsIntel = config.${namespace}.facts.gpu.intel.exists;
 
   busIDType = types.strMatching "([[:print:]]+:[0-9]{1,3}(@[0-9]{1,10})?:[0-9]{1,2}:[0-9])?";
@@ -87,16 +91,77 @@ let
     ]
     ++ optional cfg.acpiNotifyRtd3Guard.enable ./patches/nvidia-dgpu-rtd3-acpi-notify-guards.patch;
 
+  vixLoaderSrc = pkgs.fetchFromGitHub {
+    owner = "Panchovix";
+    repo = "nvidia-linux-vbios-vix-loader";
+    rev = "a73723602679dab27e9d9e6581ef51e549617664";
+    hash = "sha256-93k8Hjr7cYZWCMBn/jWGH6fGzre869GJ1fi5hz3IF+I=";
+  };
+
+  vixEditorSrc = pkgs.fetchFromGitHub {
+    owner = "Panchovix";
+    repo = "nvidia-vbios-vix-editor";
+    rev = "703b1239c405f7759925b1d2ce4437ba9e1b39f5";
+    hash = "sha256-kgsU2/Rmy3NJeN3JU40eHZdX4Ju2K+i3aIeVgqyop2E=";
+  };
+
+  vbiosVersion = basePackage.version;
+  vbiosDirectory = "nvidia/${vbiosVersion}/vbios-override";
+  vbiosFile = "${vbiosCfg.pci}.bin";
+  vbiosEditFlags = concatLists (
+    mapAttrsToList (k: v: [
+      "--set"
+      "${k}=${toString v}"
+    ]) vbiosCfg.edits
+  );
+
+  vbiosFirmware =
+    pkgs.runCommand "nvidia-vbios-override-firmware-${vbiosVersion}"
+      {
+        nativeBuildInputs = [ pkgs.buildPackages.python3 ];
+        passthru.compressFirmware = false;
+      }
+      ''
+        ${
+          if vbiosCfg.edits == { } then
+            "cp ${vbiosCfg.stockRom} edited.rom"
+          else
+            "python3 -I -B ${vixEditorSrc}/nvbios edit ${vbiosCfg.stockRom} edited.rom ${escapeShellArgs vbiosEditFlags} > /dev/null"
+        }
+        python3 -I -B ${vixEditorSrc}/nvbios normalize edited.rom payload.bin > /dev/null
+        python3 -I -B ${vixLoaderSrc}/packaging/nixos/check-payload.py ${vixLoaderSrc}/src payload.bin ${toString vbiosCfg.size} ${vbiosCfg.pci}
+        install -Dm444 payload.bin "$out/lib/firmware/${vbiosDirectory}/${vbiosFile}"
+      '';
+
+  formatModuleParam =
+    k: v:
+    let
+      s = toString v;
+    in
+    if hasInfix ";" s || hasInfix " " s then ''${k}="${s}"'' else "${k}=${s}";
+
+  nvidiaInInitrd =
+    config.hardware.facter.enable
+    && config.hardware.facter.detected.graphics.enable
+    && elem "nvidia" config.hardware.facter.detected.boot.graphics.kernelModules;
+
   nvidiaPackage =
     if usesOpenModule then
       basePackage.overrideAttrs (old: {
         passthru = (old.passthru or { }) // {
           open = cfg.package.open.overrideAttrs (o: {
+            nativeBuildInputs =
+              (o.nativeBuildInputs or [ ]) ++ optional vbiosCfg.enable pkgs.buildPackages.python3;
             patches = (o.patches or [ ]) ++ openPatches;
-            postPatch = (o.postPatch or "") + ''
-              substituteInPlace kernel-open/nvidia/nv-pci.c \
-                --replace-fail '#include <linux/kthread.h>' $'#include <linux/kthread.h>\n#include <linux/fs_struct.h>'
-            '';
+            postPatch =
+              (o.postPatch or "")
+              + ''
+                substituteInPlace kernel-open/nvidia/nv-pci.c \
+                  --replace-fail '#include <linux/kthread.h>' $'#include <linux/kthread.h>\n#include <linux/fs_struct.h>'
+              ''
+              + optionalString vbiosCfg.enable ''
+                python3 -I -B ${vixLoaderSrc}/packaging/nixos/patch-driver.py ${vixLoaderSrc}/src .
+              '';
           });
         };
       })
@@ -199,7 +264,44 @@ in
       };
     };
 
-    dynamicBoost.enable = mkEnableOption "nvidia-powerd";
+    dynamicBoost = {
+      enable = mkEnableOption "nvidia-powerd";
+      extraWatts = mkOption {
+        type = types.nullOr types.ints.positive;
+        default = null;
+        description = "Additional Dynamic Boost headroom in watts applied in Apex mode via nvpowerd-boost.";
+      };
+    };
+
+    vbiosOverride = {
+      enable = mkEnableOption "loading a modified VBIOS via GSP";
+      pci = mkOption {
+        type = types.str;
+        default = "";
+        description = "PCI address of the target GPU in domain:bus:slot.func format.";
+      };
+      stockRom = mkOption {
+        type = types.nullOr (types.either types.path types.package);
+        default = null;
+        description = "Path or derivation providing the stock VBIOS dump.";
+      };
+      size = mkOption {
+        type = types.nullOr types.ints.positive;
+        default = null;
+        description = "Exact byte size of the normalized VBIOS payload.";
+      };
+      edits = mkOption {
+        type = types.attrsOf (
+          types.oneOf [
+            types.int
+            types.float
+            types.str
+          ]
+        );
+        default = { };
+        description = "VBIOS fields passed to nvidia-vbios-vix-editor --set.";
+      };
+    };
     overclock = {
       enable = mkEnableOption "overclocking NVIDIA GPU";
       freqOffset = mkOption {
@@ -262,11 +364,25 @@ in
   };
 
   config = mkIf cfg.enable {
+    assertions =
+      optional vbiosCfg.enable {
+        assertion = usesOpenModule && versionAtLeast vbiosVersion "615";
+        message = "vbiosOverride requires NVIDIA 615+ open kernel modules.";
+      }
+      ++ optional vbiosCfg.enable {
+        assertion = vbiosCfg.pci != "" && vbiosCfg.stockRom != null && vbiosCfg.size != null;
+        message = "vbiosOverride requires pci, stockRom and size to be set.";
+      };
+
     ${namespace}.system.hardware.gpu.nvidia.moduleParams = {
       NVreg_EnableS0ixPowerManagement = 1;
       NVreg_EnableStreamMemOPs = 1;
       NVreg_EnableResizableBar = 1;
       NVreg_EnablePCIERelaxedOrderingMode = 1;
+    }
+    // optionalAttrs vbiosCfg.enable {
+      NVreg_RegistryDwordsPerDevice = "pci=${vbiosCfg.pci};RmLinuxVbiosOverride=2;RmLinuxVbiosOverrideSize=${toString vbiosCfg.size}";
+      NVreg_RegistryBinaryFilePerDevice = "pci=${vbiosCfg.pci};RmLinuxVbiosOverrideImage=${vbiosVersion}/vbios-override/${vbiosFile}";
     };
 
     environment.variables = {
@@ -306,25 +422,21 @@ in
       ++ optional (!cfg.eglWayland2.enable) eglPlatformsCheck;
 
     boot.extraModprobeConfig = mkIf (cfg.moduleParams != { }) ''
-      options nvidia ${
-        concatStringsSep " " (lib.mapAttrsToList (k: v: "${k}=${toString v}") cfg.moduleParams)
-      }
+      options nvidia ${concatStringsSep " " (mapAttrsToList formatModuleParam cfg.moduleParams)}
     '';
 
     # Allow /dev/mem access to driver-claimed MMIO (GDDR6 VRAM temp readout via BAR0)
     boot.kernelParams = [ "iomem=relaxed" ];
 
-    boot.initrd.kernelModules =
-      mkIf
-        (
-          config.hardware.facter.enable
-          && config.hardware.facter.detected.graphics.enable
-          && elem "nvidia" config.hardware.facter.detected.boot.graphics.kernelModules
-        )
-        [
-          "nvidia_modeset"
-          "nvidia_drm"
-        ];
+    boot.initrd.kernelModules = mkIf nvidiaInInitrd [
+      "nvidia_modeset"
+      "nvidia_drm"
+    ];
+
+    hardware.firmware = optional vbiosCfg.enable vbiosFirmware;
+    boot.initrd.extraFirmwarePaths = optional (
+      vbiosCfg.enable && nvidiaInInitrd
+    ) "${vbiosDirectory}/${vbiosFile}";
 
     services.udev.extraRules = mkIf cfg.powerManagement.finegrained ''
       ACTION=="add", SUBSYSTEM=="pci", DRIVER=="nvidia", ATTR{vendor}=="0x10de", ATTR{class}=="0x030[02]00", TEST=="power/control", ATTR{power/control}="auto"
@@ -373,6 +485,10 @@ in
 
       nvidia-powerd = mkIf cfg.dynamicBoost.enable {
         restartIfChanged = false;
+        environment = mkIf (cfg.dynamicBoost.extraWatts != null) {
+          LD_PRELOAD = "${pkgs.${namespace}.nvpowerd-boost}/lib/libnvpowerd-boost.so";
+          NVPOWERD_BOOST_EXTRA_MW = toString (cfg.dynamicBoost.extraWatts * 1000);
+        };
         serviceConfig.Restart = "always";
       };
     };
