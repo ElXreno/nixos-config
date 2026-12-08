@@ -4,7 +4,7 @@ let
   withArcLru =
     zfs:
     zfs.overrideAttrs (old: {
-      patches = (old.patches or [ ]) ++ inputs.zfs-slab-mobility.patches.zfs.arclru;
+      patches = (old.patches or [ ]) ++ inputs.zfs-slab-mobility.patches.zfs.all;
     });
 in
 {

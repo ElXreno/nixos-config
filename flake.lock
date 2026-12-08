@@ -1365,11 +1365,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1794733829,
-        "narHash": "sha256-au/KZ2c9SJah6/VcZlBVnqMtHGUbmzTEu9iJQ6aLz4M=",
+        "lastModified": 1796696539,
+        "narHash": "sha256-eHqEiIFmjvrzXJnMKfdGfwrMAAP8DThHS+FtYo+f2Zg=",
         "owner": "ElXreno",
         "repo": "zfs-slab-mobility",
-        "rev": "3e39b6991890263bd51da310e5195ce970177740",
+        "rev": "7439d789196f6eb2e9b0ad7c6122ba503c690318",
         "type": "github"
       },
       "original": {

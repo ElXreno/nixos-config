@@ -32,10 +32,6 @@ let
       else
         inputs.nixpkgs.legacyPackages.${buildSystem};
   };
-
-  # Taken from the stand that measures them rather than kept as a copy here,
-  # so that what this machine runs and what the tests prove cannot drift.
-  mobilityPatches = inputs.zfs-slab-mobility.patches;
 in
 {
   options.${namespace}.system.boot.kernel = {
@@ -148,18 +144,6 @@ in
           {
             name = "ttm-range-caching-for-large-blocks";
             patch = ./patches/ttm-range-caching-for-large-blocks.patch;
-          }
-          {
-            name = "slab-object-mobility";
-            patch = mobilityPatches.kernel.slab-object-mobility;
-          }
-          {
-            name = "filemap-exports";
-            patch = mobilityPatches.kernel.filemap-exports;
-          }
-          {
-            name = "compaction-large-folio";
-            patch = mobilityPatches.kernel.compaction-large-folio;
           }
           {
             name = "amd-pstate-force-cppc-msr";
