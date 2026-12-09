@@ -1,0 +1,286 @@
+diff --git a/nixbot/nixbot/bootstrap.py b/nixbot/nixbot/bootstrap.py
+index 14b710b..1d029e1 100644
+--- a/nixbot/nixbot/bootstrap.py
++++ b/nixbot/nixbot/bootstrap.py
+@@ -110,6 +110,7 @@ def _polled_repositories(config: Config) -> list[PolledRepository]:
+             name=repo.name,
+             url=repo.url,
+             default_branch=repo.default_branch,
++            extra_branches=tuple(repo.extra_branches),
+             poll_interval=repo.poll_interval,
+             ssh_private_key_file=resolve_credential_path(repo.ssh_private_key_file),
+             ssh_known_hosts_file=resolve_credential_path(repo.ssh_known_hosts_file),
+diff --git a/nixbot/nixbot/canceller.py b/nixbot/nixbot/canceller.py
+index 3a0ee4b..82b120c 100644
+--- a/nixbot/nixbot/canceller.py
++++ b/nixbot/nixbot/canceller.py
+@@ -29,10 +29,15 @@ if TYPE_CHECKING:
+ logger = logging.getLogger(__name__)
+ 
+ _SKIP_CI_RE = re.compile(r"\[(?:skip ci|ci skip)\]", re.IGNORECASE)
++_SKIP_NIXBOT_RE = re.compile(r"\[(?:skip nixbot|nixbot skip)\]", re.IGNORECASE)
+ 
+ 
+-def has_skip_ci_marker(commit_message: str) -> bool:
+-    return bool(_SKIP_CI_RE.search(commit_message))
++def has_skip_ci_marker(
++    commit_message: str, *, allow_skip_nixbot: bool = True
++) -> bool:
++    if _SKIP_CI_RE.search(commit_message):
++        return True
++    return allow_skip_nixbot and bool(_SKIP_NIXBOT_RE.search(commit_message))
+ 
+ 
+ def branch_key(branch: str, pr_number: int | None = None) -> str:
+diff --git a/nixbot/nixbot/config.py b/nixbot/nixbot/config.py
+index 521c23c..5222e26 100644
+--- a/nixbot/nixbot/config.py
++++ b/nixbot/nixbot/config.py
+@@ -133,6 +133,7 @@ class GitlabConfig(TokenForgeConfig):
+ class PullBasedRepository(BaseModel):
+     name: str
+     default_branch: str
++    extra_branches: list[str] = []
+     url: str
+     poll_interval: int = 60
+ 
+diff --git a/nixbot/nixbot/orchestrator.py b/nixbot/nixbot/orchestrator.py
+index d772ffb..c11c6b6 100644
+--- a/nixbot/nixbot/orchestrator.py
++++ b/nixbot/nixbot/orchestrator.py
+@@ -273,7 +273,10 @@ class Orchestrator:
+         (None when the checkout failed before a build existed)."""
+         repo = event.repo
+ 
+-        if has_skip_ci_marker(event.commit_message):
++        if has_skip_ci_marker(
++            event.commit_message,
++            allow_skip_nixbot=event.branch != repo.default_branch,
++        ):
+             logger.info(
+                 "skipping build due to [skip ci] marker",
+                 extra={"repo": repo.name, "commit": event.commit_sha},
+@@ -325,6 +328,15 @@ class Orchestrator:
+             return build
+ 
+         try:
++            if not event.commit_message and has_skip_ci_marker(
++                await worktree.commit_message(event.commit_sha),
++                allow_skip_nixbot=event.branch != repo.default_branch,
++            ):
++                logger.info(
++                    "skipping build due to [skip ci] marker",
++                    extra={"repo": repo.name, "commit": event.commit_sha},
++                )
++                return None
+             tree_hash = await worktree.tree_hash()
+             build, created = await db.get_or_create_build(
+                 self.pool,
+diff --git a/nixbot/nixbot/polling.py b/nixbot/nixbot/polling.py
+index 6faa3a3..45d9972 100644
+--- a/nixbot/nixbot/polling.py
++++ b/nixbot/nixbot/polling.py
+@@ -32,6 +32,7 @@ class PolledRepository:
+     name: str
+     url: str
+     default_branch: str
++    extra_branches: tuple[str, ...] = ()
+     poll_interval: int = 60
+     ssh_private_key_file: Path | None = None
+     ssh_known_hosts_file: Path | None = None
+@@ -49,21 +50,34 @@ class PollSink(Protocol):
+     ) -> None: ...
+ 
+ 
+-async def poll_head(repo: PolledRepository) -> str | None:
+-    """Current head SHA of the repo's default branch, or None on error."""
++async def poll_heads(repo: PolledRepository) -> dict[str, str] | None:
++    refs = [
++        f"refs/heads/{repo.default_branch}",
++        *(f"refs/heads/{pattern}" for pattern in repo.extra_branches),
++    ]
+     try:
+         output = await run_git(
+-            ["ls-remote", repo.url, f"refs/heads/{repo.default_branch}"],
++            ["ls-remote", "--heads", repo.url, *refs],
+             credentials=repo.credentials(),
+         )
+     except GitError as e:
+         logger.warning("polling failed", extra={"repo": repo.name, "stderr": e.stderr})
+         return None
++    prefix = "refs/heads/"
++    heads: dict[str, str] = {}
+     for line in output.splitlines():
+         sha, _, ref = line.partition("\t")
+-        if ref.strip() == f"refs/heads/{repo.default_branch}":
+-            return sha.strip()
+-    return None
++        ref = ref.strip()
++        if ref.startswith(prefix):
++            heads[ref[len(prefix) :]] = sha.strip()
++    return heads
++
++
++async def poll_head(repo: PolledRepository) -> str | None:
++    heads = await poll_heads(repo)
++    if heads is None:
++        return None
++    return heads.get(repo.default_branch)
+ 
+ 
+ class PollingService:
+@@ -76,20 +90,24 @@ class PollingService:
+         self.repositories = repositories
+         self.sink = sink
+         self.poll_spread = poll_spread
+-        self._last_seen: dict[str, str] = {}
++        self._last_seen: dict[tuple[str, str], str] = {}
+         self._tasks: list[asyncio.Task[None]] = []
+ 
+     async def poll_repo_once(self, repo: PolledRepository) -> bool:
+-        """Poll one repository. Returns True when a new head was seen."""
+-        sha = await poll_head(repo)
+-        if sha is None or self._last_seen.get(repo.name) == sha:
++        heads = await poll_heads(repo)
++        if heads is None:
+             return False
+-        # The sink dedupes against existing builds (tree-hash reuse), so
+-        # the initial observation after startup is safe to submit.
+-        await self.sink.head_changed(repo, repo.default_branch, sha)
+-        # Updated only after a successful submit so failures retry.
+-        self._last_seen[repo.name] = sha
+-        return True
++        for key in [k for k in self._last_seen if k[0] == repo.name and k[1] not in heads]:
++            del self._last_seen[key]
++        changed = False
++        for branch, sha in heads.items():
++            key = (repo.name, branch)
++            if self._last_seen.get(key) == sha:
++                continue
++            await self.sink.head_changed(repo, branch, sha)
++            self._last_seen[key] = sha
++            changed = True
++        return changed
+ 
+     async def _poll_loop(self, repo: PolledRepository) -> None:
+         if self.poll_spread:
+diff --git a/nixbot/nixbot/service.py b/nixbot/nixbot/service.py
+index 050703b..404ce29 100644
+--- a/nixbot/nixbot/service.py
++++ b/nixbot/nixbot/service.py
+@@ -430,6 +430,18 @@ class CIService:
+                 project, info, change, credentials, last_attempt=last_attempt
+             )
+ 
++    def _is_polled_extra_branch(self, change: ChangeRequest) -> bool:
++        if (
++            change.forge != "pull_based"
++            or change.branch is None
++            or self.config.pull_based is None
++        ):
++            return False
++        repo = self.config.pull_based.repositories.get(change.forge_repo_id)
++        if repo is None:
++            return False
++        return any(fnmatch(change.branch, glob) for glob in repo.extra_branches)
++
+     async def _process_change_scoped(
+         self,
+         project: Project,
+@@ -457,6 +469,7 @@ class CIService:
+         elif change.pr_number is None and not (
+             change.branch == project.default_branch
+             or is_merge_queue_branch(change.branch)
++            or self._is_polled_extra_branch(change)
+         ):
+             # `build_branches` in the default branch's nixbot.toml
+             # decides which extra branches build. Without it the
+diff --git a/nixbot/nixbot/tests/test_canceller.py b/nixbot/nixbot/tests/test_canceller.py
+index 666eee1..e8873e9 100644
+--- a/nixbot/nixbot/tests/test_canceller.py
++++ b/nixbot/nixbot/tests/test_canceller.py
+@@ -16,6 +16,10 @@ def test_skip_ci_markers() -> None:
+     assert has_skip_ci_marker("fix typo [skip ci]")
+     assert has_skip_ci_marker("[CI SKIP] wip")
+     assert has_skip_ci_marker("multi\nline\n[ci skip]")
++    assert has_skip_ci_marker("bump\n\n[skip nixbot]")
++    assert has_skip_ci_marker("[NIXBOT SKIP] bump")
++    assert not has_skip_ci_marker("bump\n\n[skip nixbot]", allow_skip_nixbot=False)
++    assert has_skip_ci_marker("fix [skip ci]", allow_skip_nixbot=False)
+     assert not has_skip_ci_marker("regular commit about ci skip behavior")
+     assert not has_skip_ci_marker("")
+ 
+diff --git a/nixbot/nixbot/tests/test_polling.py b/nixbot/nixbot/tests/test_polling.py
+index 6665caf..330cf10 100644
+--- a/nixbot/nixbot/tests/test_polling.py
++++ b/nixbot/nixbot/tests/test_polling.py
+@@ -125,3 +125,44 @@ def test_systemd_credential_name_resolved(
+     assert repo.credentials().ssh_private_key_file == Path(
+         "pull-based__owner_slash_repo"
+     )
++
++
++async def test_polling_extra_branches(upstream: Path) -> None:
++    main_sha = git(upstream, "rev-parse", "HEAD")
++    git(upstream, "checkout", "-b", "renovate/npm/happy-dom-21.x")
++    (upstream / "f").write_text("2")
++    git(upstream, "commit", "-am", "renovate bump")
++    renovate_sha = git(upstream, "rev-parse", "HEAD")
++    git(upstream, "checkout", "-b", "feature/ignored", "main")
++    (upstream / "f").write_text("3")
++    git(upstream, "commit", "-am", "ignored")
++    git(upstream, "checkout", "main")
++
++    repo = PolledRepository(
++        name="r",
++        url=str(upstream),
++        default_branch="main",
++        extra_branches=("renovate/*",),
++    )
++    sink = RecordingSink()
++    service = PollingService([repo], sink)
++
++    assert await service.poll_repo_once(repo)
++    assert set(sink.changes) == {
++        ("r", "main", main_sha),
++        ("r", "renovate/npm/happy-dom-21.x", renovate_sha),
++    }
++    assert not await service.poll_repo_once(repo)
++
++    git(upstream, "checkout", "renovate/npm/happy-dom-21.x")
++    (upstream / "f").write_text("4")
++    git(upstream, "commit", "-am", "nix hashes")
++    renovate_sha_2 = git(upstream, "rev-parse", "HEAD")
++    git(upstream, "checkout", "main")
++
++    assert await service.poll_repo_once(repo)
++    assert sink.changes[-1] == ("r", "renovate/npm/happy-dom-21.x", renovate_sha_2)
++
++    git(upstream, "branch", "-D", "renovate/npm/happy-dom-21.x")
++    assert not await service.poll_repo_once(repo)
++    assert ("r", "renovate/npm/happy-dom-21.x") not in service._last_seen
+diff --git a/nixosModules/nixbot.nix b/nixosModules/nixbot.nix
+index e5e55a7..2f1cd71 100644
+--- a/nixosModules/nixbot.nix
++++ b/nixosModules/nixbot.nix
+@@ -122,6 +122,7 @@ let
+               name: repo: {
+                 inherit name;
+                 default_branch = repo.defaultBranch;
++                extra_branches = repo.extraBranches;
+                 url = repo.url;
+                 poll_interval = repo.pollInterval;
+                 ssh_private_key_file =
+@@ -840,6 +841,12 @@ in
+                 description = "The repository's default branch.";
+               };
+ 
++              extraBranches = lib.mkOption {
++                type = lib.types.listOf lib.types.str;
++                default = [ ];
++                description = "Additional branch names or globs to poll and build.";
++              };
++
+               url = lib.mkOption {
+                 type = lib.types.str;
+                 description = "The repository's URL, must be fetchable by git.";

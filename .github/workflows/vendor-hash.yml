@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      statuses: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,14 +36,26 @@ jobs:
         if: steps.go.outputs.changed == 'true'
         run: bash .github/scripts/vendor-hash.sh
 
-      - name: Push
-        if: steps.go.outputs.changed == 'true'
+      - name: Finalize commit and push
         run: |
-          if git diff --quiet; then
+          git add 'packages/*/default.nix'
+          if git diff --cached --quiet && ! git log -1 --format=%B | grep -qi '\[skip nixbot\]'; then
             exit 0
           fi
           git config user.name "github-actions[bot]"
-          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
-          git add packages
-          git commit -m "build(deps): update vendorHash"
-          git push
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --amend -m "$(git log -1 --format=%s)"
+          git push --force-with-lease
+
+      - name: Gate on nixbot status
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/status" --jq '[.statuses[] | select(.context == "nixbot")] | length')" -eq 0 ]; then
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" \
+              -f state=pending \
+              -f context=nixbot \
+              -f description="Waiting for nixbot build" \
+              --silent
+          fi

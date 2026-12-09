@@ -7,14 +7,21 @@
   ],
   "enabledManagers": ["github-actions", "gomod"],
   "gitIgnoredAuthors": [
-    "41898299+github-actions[bot]@users.noreply.github.com"
+    "41898282+github-actions[bot]@users.noreply.github.com"
   ],
   "postUpdateOptions": ["gomodTidy"],
+  "vulnerabilityAlerts": {
+    "commitBody": "[skip nixbot]"
+  },
   "packageRules": [
     {
       "matchPackageNames": ["*"],
       "semanticCommitType": "build",
       "semanticCommitScope": "deps"
+    },
+    {
+      "matchManagers": ["gomod"],
+      "commitBody": "[skip nixbot]"
     },
     {
       "matchManagers": ["gomod"],

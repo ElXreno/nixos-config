@@ -64,6 +64,11 @@ in
               default = "main";
               description = "Branch whose head is built.";
             };
+            extraBranches = mkOption {
+              type = types.listOf types.str;
+              default = [ ];
+              description = "Additional branch names or globs to poll and build.";
+            };
           };
         }
       );
@@ -162,7 +167,7 @@ in
           github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
         '';
         repositories = lib.mapAttrs (_: repo: {
-          inherit (repo) url;
+          inherit (repo) url extraBranches;
           defaultBranch = repo.branch;
         }) cfg.repositories;
       };

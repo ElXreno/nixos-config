@@ -66,15 +66,16 @@
       nixbot = {
         enable = true;
         repositories = {
-          "ElXreno/agent-kit".url = "https://github.com/ElXreno/agent-kit";
-          "ElXreno/nixos-config".url = "https://github.com/ElXreno/nixos-config";
-          "ElXreno/nixos-config-auto-update" = {
-            url = "https://github.com/ElXreno/nixos-config";
-            branch = "auto-update";
+          "ElXreno/agent-kit" = {
+            url = "https://github.com/ElXreno/agent-kit";
+            extraBranches = [ "renovate/*" ];
           };
-          "ElXreno/nixos-config-go-modules" = {
+          "ElXreno/nixos-config" = {
             url = "https://github.com/ElXreno/nixos-config";
-            branch = "renovate/go-modules";
+            extraBranches = [
+              "auto-update"
+              "renovate/*"
+            ];
           };
         };
       };

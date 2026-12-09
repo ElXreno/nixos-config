@@ -248,6 +248,10 @@
             ./patches/nix-grpc-store-tls13.patch
           ];
 
+          nixbot.patches = [
+            ./patches/nixbot-poll-extra-branches.patch
+          ];
+
           niri = {
             patches = [
               ./patches/niri-flake-output-max-bpc.patch
