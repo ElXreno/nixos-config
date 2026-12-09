@@ -7,9 +7,6 @@ prev.lib.optionalAttrs (prev.stdenv.hostPlatform.system == "x86_64-linux") {
     mem
     agent-board
     agent-guard
-    rewalk
     gopls-scope
-    claude-observer
-    claude-goal
     ;
 }

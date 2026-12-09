@@ -5,7 +5,7 @@ description: Delegate a web dig to fast sandboxed digger agents instead of brows
 
 # Delegating to digger
 
-`digger` runs Claude Code on a fast local model inside disposable microVMs with full internet, a browser and unpacking tools. The diggers read pages and files quickly, but they know little. What you know about the world is what makes them succeed: put it into the brief.
+`digger` runs rethink on a fast local model inside disposable microVMs with full internet, a browser and unpacking tools. The diggers read pages and files quickly, but they know little. What you know about the world is what makes them succeed: put it into the brief.
 
 ## When
 

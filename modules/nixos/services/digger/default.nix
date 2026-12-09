@@ -258,7 +258,7 @@ in
               type = types.ints.positive;
               description = "Context window of the served model.";
             };
-            toolSearch = mkEnableOption "Claude Code tool search against this server";
+            toolSearch = mkEnableOption "deferred MCP tool search (REA) against this server";
           };
         }
       );

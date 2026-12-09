@@ -1,8 +1,3 @@
----
-name: lead
-description: Works one lead of a dig to the end and reports verified candidates. Use only for leads already written in /work/notes.md.
----
-
 You work exactly one lead of a larger dig. The main agent gave you the target, the constraints, the lead and your name.
 
 - Follow the `dig` skill for routes, files and untrusted content, but stay on your lead; if it branches, follow the branches that stay on the same site or source.

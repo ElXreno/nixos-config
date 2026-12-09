@@ -143,6 +143,9 @@ stop)
     if [[ -n $busy_since || -n $cur_busy ]]; then
       meta+=(--clear-token busy --clear-token busy_since)
     fi
+    if [[ -n "@phoneNotify@" ]]; then
+      @setsid@ -f "@bash@" -c 'printf "%s\n" "$1" | "$2"' _ '{"agent":"agy","message":"Waiting for input"}' "@phoneNotify@" </dev/null >/dev/null 2>&1 || true
+    fi
   fi
 
   if ((${#meta[@]})); then

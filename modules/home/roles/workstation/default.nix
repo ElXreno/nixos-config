@@ -68,7 +68,6 @@ in
       ++ [ "file:///tmp" ];
 
       programs = {
-        claude-code.enable = true;
         darktable.enable = true;
         go.enable = true;
         herdr.enable = true;

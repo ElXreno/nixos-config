@@ -6,7 +6,7 @@ die() {
 usage() {
   cat >&2 <<EOF
 usage:
-  digger [-b] [-m MODEL] PROMPT...            dig in a new run and attach to its Claude Code
+  digger [-b] [-m MODEL] PROMPT...            dig in a new run and attach to its rethink
   digger attach [RUN]                         attach to a running run (detach: C-b d)
   digger run [-m MODEL] [-t MIN] -p PROMPT [-p PROMPT...]
                                               for agents: dig headless, wait for every run,
@@ -26,7 +26,7 @@ knowledge base of the diggers (every run digs with a copy, its additions wait fo
   digger kb reject [-o OUTCOME] [-n NOTE] RUN record the dig, drop the additions
   digger kb mem ARGS...                       any mem command on it: get, list, history, put, edit, retire
 
--b runs headless and prints the log instead of opening Claude Code.
+-b runs headless and prints the log instead of opening rethink.
 OUTCOME of a dig: found, partial, not-found (default unverified).
 RUN is a run name, a path, or "last" (the default).
 MODEL is a peer or model id, default $defaultPeer:
@@ -165,19 +165,9 @@ show() {
   jq --unbuffered -R -r -f "$format"
 }
 
-transcript() {
-  local f newest=''
-  for f in "$1"/.claude/projects/*/*.jsonl; do
-    [[ -f $f && ( -z $newest || $f -nt $newest ) ]] && newest=$f
-  done
-  printf '%s' "$newest"
-}
-
 log_file() {
   if [[ -s $1/agent.jsonl ]]; then
     printf '%s' "$1/agent.jsonl"
-  else
-    transcript "$1"
   fi
 }
 
@@ -225,7 +215,7 @@ attach() {
   done
   # shellcheck disable=SC2016
   ssh_vm "$slot" -t "digger@digger-$slot" \
-    'for _ in $(seq 150); do for s in /tmp/digger.tmux /tmp/tmux-$(id -u)/dig; do tmux -S "$s" has-session -t dig 2>/dev/null && exec tmux -S "$s" attach -t dig; done; sleep 0.2; done; echo "digger: no Claude Code session in the VM" >&2; exit 1' || true
+    'for _ in $(seq 150); do for s in /tmp/digger.tmux /tmp/tmux-$(id -u)/dig; do tmux -S "$s" has-session -t dig 2>/dev/null && exec tmux -S "$s" attach -t dig; done; sleep 0.2; done; echo "digger: no rethink session in the VM" >&2; exit 1' || true
   sleep 1
   if running "$slot"; then
     echo "digger: detached, the run goes on: digger attach $(basename "$run")" >&2

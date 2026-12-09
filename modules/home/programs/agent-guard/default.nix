@@ -1,5 +1,19 @@
 {
+  config,
+  lib,
+  namespace,
+  ...
+}:
+{
   programs.agent-guard = {
+    defaultHarness = lib.mkDefault (
+      if config.${namespace}.programs.antigravity.enable then
+        "antigravity"
+      else if config.${namespace}.programs.rethink.enable then
+        "rethink"
+      else
+        null
+    );
     protectedRepos = [ "github.com/ElXreno/nixos-config" ];
     deniedWrites =
       map

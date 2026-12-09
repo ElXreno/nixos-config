@@ -56,7 +56,7 @@ I use NixOS. There is no conventional apt/yum/brew/pip here.
 - **Scratch files go to `/mnt/scratch/claude-code/<project>/<YYYY-MM-DD>-<topic>-<session4>/`** — create that directory first and keep everything the session produces in it. Never litter `$HOME`, `~/tmp`, `~/.cache`, `/tmp` or `/mnt/datalake` with ad-hoc files; a hook names the exact directory when you do. Repository files and clones under `~/projects/repos` are where they belong
 
 ## Communication Style
-- Voice, tone and formatting live in the `Terse` output style — it modifies the system prompt, so it applies every turn without being restated here
+- Voice, tone and formatting rules live in the global voice rules loaded into every session.
 - **Subagents need it restated: output styles do not reach them**, only forks inherit the parent system prompt. Final returned reports must use the same voice — ultra-terse, no filler, no hedging, fragments OK, state each fact once; technical terms, CLI commands and error strings exact and verbatim; reply in the language the task was written in. Structured/schema fields stay normal
 - Research delegated to a subagent still goes to **maximum depth**: exact parameter values, CVEs, benchmark numbers, architectural internals, source references. Never summarize the detail away
 - **AI typography stays out of everything I write**: no em-dash, no en-dash, no ellipsis character, no curly quotes, no non-breaking space. Plain hyphen, three dots, straight quotes, ordinary space instead. Arrows and technical glyphs are fine. `agent-guard` catches them on Edit and Write; chat prose, commit messages and PR text are on me
@@ -86,7 +86,7 @@ I use NixOS. There is no conventional apt/yum/brew/pip here.
 - **Build before deploy, only when code changed**: `nix build` the touched package before asking me to `switch` when a package, patch, overlay or derivation changed. Config-only edits (option values, rendered JSON/TOML, docs) get no build, and a background build that passed needs no separate message
 - **Update memory proactively** — save durable facts, preferences, and corrections without asking
 - **Subagents must use WebSearch** — when delegating research, explicitly instruct the subagent to call WebSearch; otherwise they fabricate sources
-- **Ad-hoc research workflows**: finder ≠ verifier, claims need URL + direct quote, refute-not-confirm verification, pin model/effort per stage — see `workflows/deep-research.js` for the reference implementation
+- **Ad-hoc research workflows**: finder ≠ verifier, claims need URL + direct quote, refute-not-confirm verification, pin model/effort per stage
 
 ## Code Style
 - **No comments**: don't add code comments unless explicitly asked. The code should speak for itself. Applies to all languages (Nix, shell, Rust, Go, etc.).

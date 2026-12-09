@@ -109,16 +109,6 @@ let
 
   rea = pkgs.${namespace}.rea-full;
 
-  reaMcp = pkgs.writeText "digger-rea-mcp.json" (
-    builtins.toJSON {
-      mcpServers.rea = {
-        command = lib.getExe rea;
-        args = [ "mcp" ];
-        env.REA_GHIDRA_CHECKPOINT_DIR = "/work/.rea/ghidra-checkpoints";
-      };
-    }
-  );
-
   reverse = with pkgs; [
     rea
     (rizin.withPlugins (ps: [ ps.rz-ghidra ]))
@@ -143,9 +133,9 @@ let
     ++ [
       pkgs.${namespace}.camoufox-cli
       pkgs.mem
+      pkgs.rethink
     ]
     ++ (with pkgs; [
-      claude-code
       coreutils
       findutils
       which
@@ -213,47 +203,6 @@ let
       signify
     ]);
 
-  memHook = event: args: {
-    type = "command";
-    command = lib.escapeShellArgs (
-      [
-        (getExe pkgs.mem)
-        "hook"
-        event
-      ]
-      ++ args
-    );
-    timeout = 5;
-  };
-
-  settings = pkgs.writeText "digger-claude-settings.json" (
-    builtins.toJSON {
-      skipDangerousModePermissionPrompt = true;
-      hooks = {
-        SessionStart = [
-          {
-            matcher = "startup|resume|clear|compact";
-            hooks = [ (memHook "session-start" [ "--no-usage" ]) ];
-          }
-        ];
-        UserPromptSubmit = [ { hooks = [ (memHook "user-prompt-submit" [ ]) ]; } ];
-        PreToolUse = [
-          {
-            matcher = "*";
-            hooks = [
-              (memHook "pre-tool-use" [
-                "--budget"
-                "3s"
-                "--agent-recall"
-              ])
-            ];
-          }
-        ];
-        SubagentStart = [ { hooks = [ (memHook "subagent-start" [ ]) ]; } ];
-      };
-    }
-  );
-
   selftest = pkgs.writeShellApplication {
     name = "digger-selftest";
     runtimeInputs = packages ++ [
@@ -277,7 +226,7 @@ let
       {
         check "dns" dig +short +time=5 example.com A
         check "https" curl -sf -m 15 -o /dev/null https://example.com
-        check "gateway models" curl -sf -m 10 "$ANTHROPIC_BASE_URL/v1/models"
+        check "gateway models" curl -sf -m 10 "$GATEWAY_URL/v1/models"
         check "searxng" curl -sf -m 60 -o /dev/null "$SEARXNG_URL/search?q=binwalk&format=json"
         check "control 1.1.1.1:443" reachable 1.1.1.1 443
         deny "host" "$gw" 22
@@ -286,7 +235,7 @@ let
         while read -r label ip port; do
           [[ -n $label ]] && deny "$label" "$ip" "$port"
         done </work/selftest
-        for t in claude mem camoufox-cli websearch wayback grab textify 7z unar binwalk pdftotext tesseract soffice python3 yt-dlp megadl gdown ia git rg rizin ghidra-analyzeHeadless jadx apktool unblob rea tmux; do
+        for t in rethink mem camoufox-cli websearch wayback grab textify 7z unar binwalk pdftotext tesseract soffice python3 yt-dlp megadl gdown ia git rg rizin ghidra-analyzeHeadless jadx apktool unblob rea tmux; do
           check "tool $t" command -v "$t"
         done
         check "work writable" touch /work/.selftest-write
@@ -302,20 +251,8 @@ let
     '';
   };
 
-  globalConfig = pkgs.writeText "digger-claude-global.json" (
-    builtins.toJSON {
-      hasCompletedOnboarding = true;
-      bypassPermissionsModeAccepted = true;
-      theme = "dark";
-      projects."/work" = {
-        hasTrustDialogAccepted = true;
-        hasCompletedProjectOnboarding = true;
-      };
-    }
-  );
-
   dig = pkgs.writeShellApplication {
-    name = "digger-claude";
+    name = "digger-rethink";
     runtimeInputs = packages;
     text = ''
       cd /work
@@ -326,51 +263,143 @@ let
       BASE_PORT=${toString localPorts.gateway}
       # shellcheck source=/dev/null
       . /work/run.env
-      export ANTHROPIC_BASE_URL=http://127.0.0.1:$BASE_PORT
 
-      export CLAUDE_CONFIG_DIR=/work/.claude
-      mkdir -p "$CLAUDE_CONFIG_DIR/skills" "$CLAUDE_CONFIG_DIR/agents" /work/files /work/leads
-      install -m 0644 ${./CLAUDE.md} "$CLAUDE_CONFIG_DIR/CLAUDE.md"
-      install -m 0644 ${./lead.md} "$CLAUDE_CONFIG_DIR/agents/lead.md"
-      install -m 0644 ${settings} "$CLAUDE_CONFIG_DIR/settings.json"
-      [[ -f $CLAUDE_CONFIG_DIR/.claude.json ]] || install -m 0644 ${globalConfig} "$CLAUDE_CONFIG_DIR/.claude.json"
-      ln -sfn ${./skill} "$CLAUDE_CONFIG_DIR/skills/dig"
-      rm -f "$CLAUDE_CONFIG_DIR/skills/agent-browser"
-      ln -sfn ${pkgs.${namespace}.camoufox-cli}/share/camoufox-cli/skills/camoufox "$CLAUDE_CONFIG_DIR/skills/camoufox"
+      stateDir=/work/.rethink
+      mkdir -p "$stateDir/skills" /work/files /work/leads
+      ln -sfn ${./skill} "$stateDir/skills/dig"
+      ln -sfn ${pkgs.${namespace}.camoufox-cli}/share/camoufox-cli/skills/camoufox "$stateDir/skills/camoufox"
 
-      mcp=()
+      profile=dig
       if [[ $TOOL_SEARCH == true ]]; then
+        profile=dig-re
         mkdir -p /work/.rea/ghidra-checkpoints
-        ln -sfn ${rea.skill} "$CLAUDE_CONFIG_DIR/skills/reverse-engineer-anything"
-        mcp=(--mcp-config ${reaMcp})
+        ln -sfn ${rea.skill} "$stateDir/skills/reverse-engineer-anything"
       else
-        rm -f "$CLAUDE_CONFIG_DIR/skills/reverse-engineer-anything"
+        rm -f "$stateDir/skills/reverse-engineer-anything"
       fi
 
-      export ANTHROPIC_MODEL=$MODEL
-      export ANTHROPIC_DEFAULT_OPUS_MODEL=$MODEL
-      export ANTHROPIC_DEFAULT_SONNET_MODEL=$MODEL
-      export ANTHROPIC_DEFAULT_FABLE_MODEL=$MODEL
-      export CLAUDE_CODE_MAX_CONTEXT_TOKENS=$CTX
-      export ENABLE_TOOL_SEARCH=$TOOL_SEARCH
+      cat >"$stateDir/config.toml" <<EOF
+      default_profile = "$profile"
+      defer_mcp_tools = true
+      instruction_files = [".digger-no-instructions"]
+      system_prompt_file = "${./DIGGER.md}"
+      skill_dirs = ["$stateDir/skills"]
 
-      args=(--model "$MODEL" --effort max --permission-mode bypassPermissions "''${mcp[@]}")
+      [providers.gateway]
+      protocol = "anthropic"
+      base_url = "http://127.0.0.1:$BASE_PORT"
+      model_default = "$MODEL"
+      max_concurrency = 1
+      ctx_size = $CTX
+      max_output_tokens = 32768
+      effort = "max"
+      response_header_timeout = "3600s"
+
+      [providers.gateway.extra_headers]
+      Authorization = "Bearer local"
+
+      [aliases]
+      main = ["gateway/$MODEL"]
+
+      [web_search]
+      searxng_url = "http://127.0.0.1:${toString localPorts.searxng}"
+      camoufox_bin = "${getExe pkgs.${namespace}.camoufox-cli}"
+      disable_rerank = true
+
+      [mcp.rea]
+      command = "${getExe rea}"
+      args = ["mcp"]
+
+      [mcp.rea.env]
+      REA_GHIDRA_CHECKPOINT_DIR = "/work/.rea/ghidra-checkpoints"
+
+      [profiles.dig]
+      tools_deny = ["mcp:*"]
+
+      [profiles.dig-re]
+      mcp_servers = ["rea"]
+
+      [agents.reverser]
+      enabled = false
+
+      [agents.strategist]
+      enabled = false
+
+      [agents.verifier]
+      enabled = false
+
+      [agents.lead]
+      description = "Works one lead of a dig to the end and reports verified candidates. Use only for leads already written in /work/notes.md."
+      alias = "main"
+      max_turns = 24
+      read_only = false
+      sandbox_profile = "off"
+      allow_net = "on"
+      system_prompt_file = "${./lead.md}"
+
+      [sandbox]
+      default_profile = "off"
+      allow_net = "on"
+      deny_paths = []
+
+      [plugins.herdr]
+      type = "builtin"
+      enabled = false
+
+      [plugins.guard]
+      type = "builtin"
+      enabled = false
+
+      [plugins.sandbox]
+      type = "builtin"
+      enabled = false
+
+      [plugins.plan]
+      type = "builtin"
+      enabled = false
+
+      [plugins.board]
+      type = "builtin"
+      enabled = false
+
+      [plugins.goal]
+      type = "builtin"
+      enabled = false
+
+      [plugins.reflect]
+      type = "builtin"
+      enabled = false
+
+      [plugins.mem]
+      type = "oneshot"
+      command = "${getExe pkgs.mem}"
+      args = ["hook", "rethink", "--no-usage", "--budget", "3s"]
+      events = ["session.start", "prompt.submit", "tool.pre", "subagent.spawn"]
+      EOF
+
+      args=(
+        --config "$stateDir/config.toml"
+        --state-dir "$stateDir"
+        --sandbox-profile off
+        --profile "$profile"
+        --event-log /work/agent.jsonl
+      )
       if [[ -f followup.md ]]; then
         prompt=$(cat followup.md)
         mkdir -p followups
         mv followup.md "followups/$(date -u +%Y%m%dT%H%M%SZ).md"
-        args+=(--continue)
+        args+=(--resume last)
       else
         prompt=$(cat prompt.md)
       fi
 
       if [[ $MODE == batch ]]; then
         printf '%s\n' "$prompt" |
-          claude -p --verbose --output-format stream-json "''${args[@]}" --disallowedTools WebSearch >>agent.jsonl 2>>agent.err
+          rethink "''${args[@]}" -p - >/dev/null 2>>agent.err
       elif [[ -n $prompt ]]; then
-        exec claude "$prompt" "''${args[@]}" --disallowedTools WebSearch
+        exec rethink "''${args[@]}" --prompt "$prompt"
       else
-        exec claude "''${args[@]}" --disallowedTools WebSearch
+        exec rethink "''${args[@]}"
       fi
     '';
   };
@@ -523,17 +552,7 @@ in
       };
       environment = {
         HOME = "/home/digger";
-        ANTHROPIC_BASE_URL = "http://127.0.0.1:${toString localPorts.gateway}";
-        ANTHROPIC_API_KEY = "";
-        ANTHROPIC_AUTH_TOKEN = "local";
-        CLAUDE_CODE_SUBAGENT_MODEL_FORCE = "1";
-        CLAUDE_CODE_NO_MODEL_FALLBACK = "1";
-        CLAUDE_CODE_MAX_OUTPUT_TOKENS = "32768";
-        CLAUDE_CODE_ATTRIBUTION_HEADER = "0";
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1";
-        DISABLE_AUTOUPDATER = "1";
-        API_TIMEOUT_MS = "3600000";
-        CLAUDE_STREAM_IDLE_TIMEOUT_MS = "3600000";
+        GATEWAY_URL = "http://127.0.0.1:${toString localPorts.gateway}";
         SEARXNG_URL = "http://127.0.0.1:${toString localPorts.searxng}";
         MEM_DB = "/work/.kb/mem.db";
         MEM_CORE = "/work/.kb/core.md";

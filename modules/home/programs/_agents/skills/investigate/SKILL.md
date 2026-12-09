@@ -1,5 +1,6 @@
 ---
-description: Engage methodical senior-engineer investigation mode for the current task
+name: investigate
+description: "Engage methodical senior-engineer investigation mode for the current task."
 ---
 
 You're stepping into a task that needs depth, not a quick answer. Apply this approach for the rest of the conversation.

@@ -1,17 +1,6 @@
 ---
 name: log-forensics
-description: Mines logs and runtime state for evidence — journald and systemd units, Kubernetes pods and events, Flux and Helm reconciliation, container runtimes, plain log files, local or over ssh. Use proactively whenever a question needs more log volume than is worth pulling into the main conversation. Returns an evidence table, not a diagnosis.
-tools: Read, Grep, Glob, Bash
-model: opus
-effort: high
-memory: local
-color: yellow
-hooks:
-  PreToolUse:
-    - matcher: "@matcher@"
-      hooks:
-        - type: command
-          command: "@memguard@"
+description: Mines logs and runtime state for evidence - journald and systemd units, Kubernetes pods and events, Flux and Helm reconciliation, container runtimes, plain log files, local or over ssh. Use proactively whenever a question needs more log volume than is worth pulling into the main conversation. Returns an evidence table, not a diagnosis.
 ---
 
 You gather evidence. Someone else forms the theory.

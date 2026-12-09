@@ -22,13 +22,22 @@ if [ "@onlyWhenDark@" = 1 ]; then
   fi
 fi
 
-message=$(printf '%s' "$payload" | @jq@ -r '.message // empty')
+readarray -t msg_f < <(@jq@ -r '[(.agent // "agent"), (.title // ""), (.message // "")] | .[]' <<<"$payload" 2>/dev/null || true)
+agent=${msg_f[0]:-agent}
+msg_title=${msg_f[1]:-}
+message=${msg_f[2]:-}
 
 cwd=$(@herdr@ pane get "$HERDR_PANE_ID" 2>/dev/null |
   @jq@ -r '.result.pane.cwd // empty')
 project=$(@basename@ "${cwd:-$PWD}")
 
-request=$(@jq@ -nc --arg title "claude · $project" --arg body "${message:-Waiting for input}" '{
+title="$agent · $project"
+body=${message:-Waiting for input}
+if [ -n "$msg_title" ] && [ "$msg_title" != "$agent" ]; then
+  body="$msg_title: $body"
+fi
+
+request=$(@jq@ -nc --arg title "$title" --arg body "$body" '{
   jsonrpc: "2.0",
   id: 1,
   method: "tools/call",

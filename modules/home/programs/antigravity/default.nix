@@ -55,20 +55,10 @@ let
     trigger: always_on
     description: "Terse autonomous engineering voice and execution rules."
     ---
-    ${stripFrontmatter (builtins.readFile ../claude-code/output-styles/terse-autonomous.md)}
+    ${stripFrontmatter (builtins.readFile ../_agents/voice.md)}
   '';
 
-  investigateSkill = pkgs.writeText "SKILL.md" ''
-    ---
-    name: investigate
-    description: "Engage methodical senior-engineer investigation mode for the current task."
-    ---
-    ${stripFrontmatter (builtins.readFile ../claude-code/commands/investigate.md)}
-  '';
-
-  sweepLedger = pkgs.writeShellScriptBin "sweep-ledger" ''
-    exec ${lib.getExe pkgs.python3} ${../claude-code/skills/exhaustive-sweep/ledger.py} "$@"
-  '';
+  sweepLedger = import ../_agents/_sweep-ledger.nix { inherit lib pkgs; };
 
   statusLineScript = pkgs.replaceVarsWith {
     name = "antigravity-statusline";
@@ -240,7 +230,7 @@ in
     ];
 
     home.file = {
-      ".gemini/config/AGENTS.md".source = ../claude-code/CLAUDE.md;
+      ".gemini/config/AGENTS.md".source = ../_agents/AGENTS.md;
       ".gemini/config/rules/voice.md".source = voiceRule;
       ".gemini/config/mcp_config.json".text = builtins.toJSON { inherit mcpServers; };
       ".gemini/config/plugins/agent-guard".source = guardPlugin;
@@ -249,31 +239,31 @@ in
         "${pkgs.agent-browser}/share/agent-browser/skills/agent-browser";
       ".gemini/config/skills/camoufox".source =
         "${pkgs.${namespace}.camoufox-cli}/share/camoufox-cli/skills/camoufox";
-      ".gemini/config/skills/exhaustive-sweep".source = ../claude-code/skills/exhaustive-sweep;
+      ".gemini/config/skills/exhaustive-sweep".source = ../_agents/skills/exhaustive-sweep;
       ".gemini/config/skills/digger" = mkIf osConfig.${namespace}.services.digger.enable {
-        source = ../claude-code/skills/digger;
+        source = ../_agents/skills/digger;
       };
       ".gemini/config/skills/reverse-engineer-anything".source = pkgs.${namespace}.rea-full.skill;
       ".gemini/config/skills/ghidra-firmware-patching".source =
-        ../claude-code/skills/ghidra-firmware-patching;
-      ".gemini/config/skills/investigate/SKILL.md".source = investigateSkill;
+        ../_agents/skills/ghidra-firmware-patching;
+      ".gemini/config/skills/investigate".source = ../_agents/skills/investigate;
 
       ".gemini/config/agents/researcher.md".source =
         mkAgent "researcher"
           "Open-ended discovery research on the web. Use when the task is to find everything that fits criteria: market surveys, tool or library selection, prior art, upstream status, hardware options."
-          ../claude-code/agents/researcher.md;
+          ../_agents/agents/researcher.md;
       ".gemini/config/agents/verifier.md".source =
         mkAgent "verifier"
           "Adversarially verifies claims produced elsewhere: research findings, benchmark numbers, version pins, citations, support statements."
-          ../claude-code/agents/verifier.md;
+          ../_agents/agents/verifier.md;
       ".gemini/config/agents/source-spelunker.md".source =
         mkAgent "source-spelunker"
           "Answers how code actually works by reading real source and git history with verbatim file:line citations."
-          ../claude-code/agents/source-spelunker.md;
+          ../_agents/agents/source-spelunker.md;
       ".gemini/config/agents/log-forensics.md".source =
         mkAgent "log-forensics"
           "Mines logs and runtime state for evidence: journald, systemd, Kubernetes, Flux, Helm, containers, plain log files, local or over ssh."
-          ../claude-code/agents/log-forensics.md;
+          ../_agents/agents/log-forensics.md;
     };
 
     home.activation.antigravitySettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''

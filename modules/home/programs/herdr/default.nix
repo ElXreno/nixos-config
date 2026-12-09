@@ -17,8 +17,6 @@ let
     ;
   cfg = config.${namespace}.programs.herdr;
 
-  assets = "${pkgs.herdr.src}/src/integration/assets";
-
   quietSounds =
     pkgs.runCommand "herdr-quiet-sounds" { nativeBuildInputs = [ pkgs.ffmpeg-headless ]; }
       ''
@@ -28,48 +26,6 @@ let
             -filter:a volume=-18dB -codec:a libmp3lame -b:a 256k $out/$sound.mp3
         done
       '';
-
-  claudeHook = pkgs.runCommand "herdr-claude-agent-state" { } ''
-    install -Dm755 ${assets}/claude/herdr-agent-state.sh $out
-    substituteInPlace $out \
-      --replace-fail 'command -v python3 >/dev/null 2>&1 || exit 0' ':' \
-      --replace-fail "python3 - <<'PY'" "${pkgs.python3Minimal}/bin/python3 - <<'PY'"
-  '';
-
-  claudeResumeReport = pkgs.writeShellApplication {
-    name = "herdr-claude-resume-report";
-    runtimeInputs = [
-      pkgs.herdr
-      pkgs.coreutils
-    ];
-    text = ''
-      session=$1
-      for delay in 2 3 5 10 20; do
-        sleep "$delay"
-        if herdr pane report-agent-session "$HERDR_PANE_ID" --source herdr:claude --agent claude \
-          --seq "$(date +%s%N)" --agent-session-id "$session" \
-          -- "$CLAUDE_LOCAL_COMMAND" --resume "$session" >/dev/null 2>&1; then
-          exit 0
-        fi
-      done
-    '';
-  };
-
-  claudeResumeHook = pkgs.writeShellApplication {
-    name = "herdr-claude-resume-hook";
-    runtimeInputs = [
-      pkgs.jq
-      pkgs.util-linux
-    ];
-    text = ''
-      input=$(cat)
-      [[ ''${HERDR_ENV:-} == 1 && -n ''${HERDR_PANE_ID:-} && -n ''${CLAUDE_LOCAL_COMMAND:-} ]] || exit 0
-      [[ $(jq -r '.agent_id // empty' <<< "$input") == "" ]] || exit 0
-      session=$(jq -r '.session_id // empty' <<< "$input")
-      [[ -n $session ]] || exit 0
-      setsid -f ${lib.getExe claudeResumeReport} "$session" </dev/null >/dev/null 2>&1
-    '';
-  };
 
   cyrillicKeys =
     let
@@ -151,16 +107,13 @@ let
     }
   ];
 
-  phoneCfg = cfg.integrations.claude.phoneNotifications;
+  phoneCfg = cfg.phoneNotifications;
 
   substitute =
     name: substitutions:
     builtins.replaceStrings (builtins.attrNames substitutions) (builtins.attrValues substitutions) (
       builtins.readFile ./${name}.sh
     );
-
-  mkScript =
-    name: substitutions: pkgs.writeShellScript "herdr-claude-${name}" (substitute name substitutions);
 
   serverCheck = pkgs.writeShellScript "herdr-server-check" (
     substitute "server-check" {
@@ -187,18 +140,17 @@ let
     inherit (pkgs.herdr) meta;
   };
 
-  busyScript =
-    name:
-    mkScript name {
+  phoneNotify = pkgs.writeShellScript "herdr-phone-notify" (
+    substitute "phone-notify" {
       "@herdr@" = lib.getExe pkgs.herdr;
       "@jq@" = lib.getExe pkgs.jq;
-      "@date@" = "${pkgs.coreutils}/bin/date";
-    };
-
-  busyStart = busyScript "busy-start";
-  busyTick = busyScript "busy-tick";
-  busyStop = busyScript "busy-stop";
-  statuslineReport = busyScript "statusline-report";
+      "@curl@" = lib.getExe pkgs.curl;
+      "@basename@" = "${pkgs.coreutils}/bin/basename";
+      "@endpoint@" = phoneCfg.endpoint;
+      "@tokenFile@" = phoneCfg.tokenFile;
+      "@onlyWhenDark@" = if phoneCfg.onlyWhenDark then "1" else "0";
+    }
+  );
 
   agyScript =
     name:
@@ -207,6 +159,9 @@ let
         "@herdr@" = lib.getExe pkgs.herdr;
         "@jq@" = lib.getExe pkgs.jq;
         "@date@" = "${pkgs.coreutils}/bin/date";
+        "@bash@" = "${pkgs.bash}/bin/bash";
+        "@setsid@" = "${pkgs.util-linux}/bin/setsid";
+        "@phoneNotify@" = if phoneCfg.enable then "${phoneNotify}" else "";
       }
     );
 
@@ -262,57 +217,38 @@ let
     }
   ];
 
-  phoneNotify = mkScript "phone-notify" {
-    "@herdr@" = lib.getExe pkgs.herdr;
-    "@jq@" = lib.getExe pkgs.jq;
-    "@curl@" = lib.getExe pkgs.curl;
-    "@basename@" = "${pkgs.coreutils}/bin/basename";
-    "@endpoint@" = phoneCfg.endpoint;
-    "@tokenFile@" = phoneCfg.tokenFile;
-    "@onlyWhenDark@" = if phoneCfg.onlyWhenDark then "1" else "0";
-  };
-
 in
 {
   options.${namespace}.programs.herdr = {
     enable = mkEnableOption "managing herdr";
 
-    integrations = {
-      claude = {
-        enable = mkOption {
-          type = types.bool;
-          default = config.${namespace}.programs.claude-code.enable;
-          defaultText = "config.\${namespace}.programs.claude-code.enable";
-          description = "Whether to report Claude Code sessions to herdr.";
-        };
-
-        phoneNotifications = {
-          enable = mkEnableOption "forwarding Claude Code attention events to the phone" // {
-            default = osConfig.${namespace}.programs.haven.enable;
-            defaultText = lib.literalExpression "osConfig.\${namespace}.programs.haven.enable";
-          };
-
-          endpoint = mkOption {
-            type = types.str;
-            default = "http://127.0.0.1:8730/mcp";
-            description = "Haven MCP endpoint reachable through its reverse tunnel.";
-          };
-
-          tokenFile = mkOption {
-            type = types.nullOr types.str;
-            default = osConfig.clan.core.vars.generators.haven-mcp.files.token.path or null;
-            defaultText = "the haven-mcp clan var";
-            description = "File holding the Haven pairing token.";
-          };
-
-          onlyWhenDark = mkOption {
-            type = types.bool;
-            default = true;
-            description = "Whether to notify only while every connected output is dark.";
-          };
-        };
+    phoneNotifications = {
+      enable = mkEnableOption "forwarding agent attention events to the phone" // {
+        default = osConfig.${namespace}.programs.haven.enable;
+        defaultText = lib.literalExpression "osConfig.\${namespace}.programs.haven.enable";
       };
 
+      endpoint = mkOption {
+        type = types.str;
+        default = "http://127.0.0.1:8730/mcp";
+        description = "Haven MCP endpoint reachable through its reverse tunnel.";
+      };
+
+      tokenFile = mkOption {
+        type = types.nullOr types.str;
+        default = osConfig.clan.core.vars.generators.haven-mcp.files.token.path or null;
+        defaultText = "the haven-mcp clan var";
+        description = "File holding the Haven pairing token.";
+      };
+
+      onlyWhenDark = mkOption {
+        type = types.bool;
+        default = true;
+        description = "Whether to notify only while every connected output is dark.";
+      };
+    };
+
+    integrations = {
       antigravity = {
         enable = mkOption {
           type = types.bool;
@@ -381,7 +317,6 @@ in
             sidebar.agents = {
               rows = mkDefault (agentRows "agent" [ ]);
               rows_by_agent = {
-                claude = mkDefault (agentRows "terminal_title_stripped" [ ]);
                 agy = mkDefault (agentRows "terminal_title_stripped" agyExtraTokens);
               };
             };
@@ -450,78 +385,8 @@ in
       ];
     })
 
-    (mkIf cfg.integrations.claude.enable {
-      ${namespace}.programs.claude-code.statusLineHooks = [ statuslineReport ];
-
-      programs.claude-code.skills.herdr = "${pkgs.herdr.src}/skills/herdr";
-
-      programs.claude-code.settings.hooks = {
-        SessionStart = [
-          {
-            matcher = "*";
-            hooks = [
-              {
-                type = "command";
-                command = "${claudeHook} session";
-                timeout = 10;
-              }
-              {
-                type = "command";
-                command = lib.getExe claudeResumeHook;
-                timeout = 5;
-              }
-            ];
-          }
-        ];
-
-        UserPromptSubmit = [
-          {
-            hooks = [
-              {
-                type = "command";
-                command = "${busyStart}";
-                timeout = 5;
-              }
-            ];
-          }
-        ];
-
-        PostToolUse = [
-          {
-            matcher = "*";
-            hooks = [
-              {
-                type = "command";
-                command = "${busyTick}";
-                timeout = 5;
-              }
-            ];
-          }
-        ];
-
-        Stop = [
-          {
-            hooks = [
-              {
-                type = "command";
-                command = "${busyStop}";
-                timeout = 5;
-              }
-            ];
-          }
-        ];
-
-        Notification = lib.optional phoneCfg.enable {
-          matcher = "permission_prompt|agent_needs_input|idle_prompt";
-          hooks = [
-            {
-              type = "command";
-              command = "${phoneNotify}";
-              timeout = 15;
-            }
-          ];
-        };
-      };
+    (mkIf (phoneCfg.enable && config.${namespace}.programs.rethink.enable) {
+      programs.rethink.herdr.notifyCommand = "${phoneNotify}";
     })
 
     (mkIf cfg.integrations.antigravity.enable {

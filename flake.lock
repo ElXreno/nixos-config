@@ -10,11 +10,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796819223,
-        "narHash": "sha256-tgla4Vdk4uXEPgRWlhIFD+1nzfZvpXDy2lpLJE4DEq0=",
+        "lastModified": 1796828069,
+        "narHash": "sha256-o/kAQmxEcxhjRoBDu1D7i9trKEeSGkPTwxrvvPF4i0g=",
         "ref": "refs/heads/main",
-        "rev": "045a3a547bd7a38c83b2adcceabf8390b86d0eb3",
-        "revCount": 93,
+        "rev": "a1d1442ceba785eb2687d2ee40669ac907b3d5b4",
+        "revCount": 94,
         "type": "git",
         "url": "ssh://git@github.com/ElXreno/agent-kit"
       },

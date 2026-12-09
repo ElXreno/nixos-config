@@ -53,7 +53,8 @@ Every turn makes the model reread its whole context, so turns are the expensive 
 
 ## Routes, cheapest first
 
-- `websearch "<query>"`: SearXNG. Use quotes for exact strings, `site:`, `filetype:` where engines honour them, `--lang ru` / `--lang en`, `--page 2`. Several short precise queries beat one long one.
+- Built-in `WebSearch` (SearXNG plus specialized code, forum and CVE sources) and `WebFetch` (clean Markdown extraction with API routers and automatic `camoufox-cli` fallback for JS pages); use `grab <url>` whenever downloading candidate files into `/work/files/` so `/work/files/SOURCES.tsv` records sha256 and URLs.
+- CLI `websearch "<query>"`: SearXNG directly in scripts. Use quotes for exact strings, `site:`, `filetype:` where engines honour them, `--lang ru` / `--lang en`, `--page 2`. Several short precise queries beat one long one.
 - The site's own search, sitemap (`/robots.txt`, `/sitemap.xml`), and directory listings (`"index of" <name>`, parent directories of a known file URL).
 - Guess URLs from a known pattern: sibling versions, `/download/`, `/files/`, `/pub/`, `/support/`, CDN paths seen in page source.
 - `wayback list <url-or-prefix>`: every capture under a prefix, filters `--ext pdf`, `--mime application/zip`, `--from 2015 --to 2019`. `wayback get <timestamp> <url>` fetches the raw capture. Dead vendor pages, removed downloads and old forum threads usually live here.

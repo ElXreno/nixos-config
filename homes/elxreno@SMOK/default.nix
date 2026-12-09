@@ -46,7 +46,6 @@
   };
 
   programs.memory = {
-    disableBuiltin = true;
     embed.url = "http://kurwa:8096,http://bimba:8096";
     rerank.url = "http://kurwa:8101,http://bimba:8101";
     recall = {

@@ -33,8 +33,46 @@ let
   camoufoxEnabled = config.${namespace}.programs.camoufox-cli.enable or false;
   allmodelsEnabled = osConfig.${namespace}.programs.allmodels.enable or false;
   allmodelsKeyPath = osConfig.clan.core.vars.generators.allmodels.files.api-key.path;
-  ccEnabled = config.${namespace}.programs.claude-code.enable;
   herdrEnabled = config.${namespace}.programs.herdr.enable;
+
+  sweepLedger = import ../_agents/_sweep-ledger.nix { inherit lib pkgs; };
+
+  sharedSkills = pkgs.linkFarm "rethink-skills" (
+    [
+      {
+        name = "agent-browser";
+        path = "${pkgs.agent-browser}/share/agent-browser/skills/agent-browser";
+      }
+      {
+        name = "camoufox";
+        path = "${pkgs.${namespace}.camoufox-cli}/share/camoufox-cli/skills/camoufox";
+      }
+      {
+        name = "exhaustive-sweep";
+        path = ../_agents/skills/exhaustive-sweep;
+      }
+      {
+        name = "ghidra-firmware-patching";
+        path = ../_agents/skills/ghidra-firmware-patching;
+      }
+      {
+        name = "investigate";
+        path = ../_agents/skills/investigate;
+      }
+      {
+        name = "reverse-engineer-anything";
+        path = pkgs.${namespace}.rea-full.skill;
+      }
+    ]
+    ++ optional (osConfig.${namespace}.services.digger.enable or false) {
+      name = "digger";
+      path = ../_agents/skills/digger;
+    }
+    ++ optional herdrEnabled {
+      name = "herdr";
+      path = "${pkgs.herdr.src}/skills/herdr";
+    }
+  );
 
   strategistModel = "moonshotai/kimi-k3.1-pro-abliterated";
   reverserModel = "z-ai/glm-5.3-abliterated";
@@ -97,11 +135,20 @@ in
   options.${namespace}.programs.rethink.enable = mkEnableOption "managing rethink";
 
   config = mkIf cfg.enable {
-    ${namespace}.programs.mcp.enable = true;
+    ${namespace}.programs = {
+      agent-browser.enable = true;
+      camoufox-cli.enable = true;
+      mcp.enable = true;
+    };
+
+    home.packages = [
+      sweepLedger
+      pkgs.${namespace}.rea-full
+    ];
 
     programs.rethink = {
       enable = true;
-      skillDirs = optional ccEnabled "${config.programs.claude-code.configDir}/skills";
+      skillDirs = [ "${sharedSkills}" ];
       providers =
         gatewayProviders
         // optionalAttrs allmodelsEnabled {

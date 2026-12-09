@@ -16,8 +16,5 @@ in
       enable = true;
       antigravity.enable = config.${namespace}.programs.antigravity.enable;
     };
-    ${namespace}.programs.claude-code.memoryRules =
-      mkIf config.${namespace}.programs.claude-code.enable
-        config.programs.memory.rulesText;
   };
 }
