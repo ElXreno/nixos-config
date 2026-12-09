@@ -33,6 +33,20 @@ let
       done
     '';
   });
+  gitCredHelper = pkgs.writeShellScript "nixbot-git-credential-github" ''
+    [ "''${1:-}" = "get" ] || exit 0
+    token_file=/run/credentials/nixbot.service/github-read-token
+    [ -r "$token_file" ] || exit 0
+    printf 'username=x-access-token\npassword=%s\n' "$(${pkgs.coreutils}/bin/tr -d '\r\n' < "$token_file")"
+  '';
+  prepAccessTokens = pkgs.writeShellScript "nixbot-access-tokens" ''
+    ${pkgs.coreutils}/bin/rm -f /run/nixbot/access-tokens.conf
+    token_file=/run/credentials/nixbot.service/github-read-token
+    if [ -r "$token_file" ]; then
+      umask 077
+      printf 'access-tokens = github.com=%s\n' "$(${pkgs.coreutils}/bin/tr -d '\r\n' < "$token_file")" > /run/nixbot/access-tokens.conf
+    fi
+  '';
 in
 {
   options.${namespace}.services.nixbot = {
@@ -97,15 +111,12 @@ in
       };
     };
 
-    clan.core.vars.generators.nixbot-ssh = {
-      files = {
-        key = { };
-        "key.pub".secret = false;
+    clan.core.vars.generators.nixbot-github-read = {
+      prompts.token = {
+        description = "GitHub fine-grained token for nixbot private repository reads (Contents: Read-only).";
+        type = "hidden";
+        persist = true;
       };
-      runtimeInputs = [ pkgs.openssh ];
-      script = ''
-        ssh-keygen -t ecdsa -b 521 -N "" -C "nixbot@${config.clan.core.settings.machine.name}" -f "$out/key"
-      '';
     };
 
     clan.core.vars.generators.nixbot-effects = {
@@ -147,7 +158,6 @@ in
         url = "postgresql://nixbot@/nixbot?host=/run/postgresql";
       };
       pullBased = {
-        sshPrivateKeyFile = vars.nixbot-ssh.files.key.path;
         sshKnownHostsFile = pkgs.writeText "nixbot-known-hosts" ''
           github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
         '';
@@ -173,6 +183,22 @@ in
       services.nixbot = {
         after = [ "postgresql.target" ];
         requires = [ "postgresql.target" ];
+        environment = {
+          NIX_CONFIG = "!include /run/nixbot/access-tokens.conf";
+          GIT_CONFIG_COUNT = "3";
+          GIT_CONFIG_KEY_0 = "credential.https://github.com.helper";
+          GIT_CONFIG_VALUE_0 = "!${gitCredHelper}";
+          GIT_CONFIG_KEY_1 = "url.https://github.com/ElXreno/.insteadOf";
+          GIT_CONFIG_VALUE_1 = "ssh://git@github.com/ElXreno/";
+          GIT_CONFIG_KEY_2 = "url.https://github.com/ElXreno/.insteadOf";
+          GIT_CONFIG_VALUE_2 = "git@github.com:ElXreno/";
+        };
+        serviceConfig = {
+          LoadCredential = [
+            "github-read-token:${vars.nixbot-github-read.files.token.path}"
+          ];
+          ExecStartPre = [ "${prepAccessTokens}" ];
+        };
       };
     };
   };

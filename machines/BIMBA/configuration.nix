@@ -66,6 +66,7 @@
       nixbot = {
         enable = true;
         repositories = {
+          "ElXreno/agent-kit".url = "https://github.com/ElXreno/agent-kit";
           "ElXreno/nixos-config".url = "https://github.com/ElXreno/nixos-config";
           "ElXreno/nixos-config-auto-update" = {
             url = "https://github.com/ElXreno/nixos-config";
