@@ -992,16 +992,19 @@
     },
     "roj": {
       "inputs": {
+        "nixbot": [
+          "nixbot"
+        ],
         "nixpkgs": [
           "nixpkgs"
         ]
       },
       "locked": {
-        "lastModified": 1796163564,
-        "narHash": "sha256-SuFbpAn1DlXTsv1PknWywuHe/P6wbd6I7YL97wQ2EXk=",
+        "lastModified": 1796819179,
+        "narHash": "sha256-OZOOeA+G+DtuCcZ6LzjIxhg450ufVGWuIBWi1/hVr2Q=",
         "ref": "refs/heads/main",
-        "rev": "15f4a1f17241412f87fc84050782a7daefe680dd",
-        "revCount": 125,
+        "rev": "9fc37ed6b638eb53752f03674a59be79090354bd",
+        "revCount": 126,
         "type": "git",
         "url": "ssh://git@github.com/ElXreno/roj"
       },

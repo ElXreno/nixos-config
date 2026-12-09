@@ -70,6 +70,10 @@
             url = "https://github.com/ElXreno/agent-kit";
             extraBranches = [ "renovate/*" ];
           };
+          "ElXreno/roj" = {
+            url = "https://github.com/ElXreno/roj";
+            extraBranches = [ "renovate/*" ];
+          };
           "ElXreno/nixos-config" = {
             url = "https://github.com/ElXreno/nixos-config";
             extraBranches = [

@@ -116,6 +116,7 @@
     roj = {
       url = "git+ssh://git@github.com/ElXreno/roj";
       inputs.nixpkgs.follows = "nixpkgs";
+      inputs.nixbot.follows = "nixbot";
     };
 
     agent-kit = {
