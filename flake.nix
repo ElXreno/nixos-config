@@ -225,8 +225,6 @@
             ./patches/nixpkgs-plasma6-mobile.patch
             ./patches/nixpkgs-haskell-test-wrapper.patch
 
-            ./patches/nixpkgs-zfs-linux-7.3.patch
-
             # NixOS/nixpkgs#578694
             (patcher.fetchpatch {
               name = "graalvm-native-image-rpath.patch";

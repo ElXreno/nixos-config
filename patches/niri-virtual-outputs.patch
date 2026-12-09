@@ -262,7 +262,7 @@ index 503256b0..74315858 100644
  * [Switch Events](./Configuration:-Switch-Events.md)
  * [Layout](./Configuration:-Layout.md)
 diff --git a/niri-config/src/lib.rs b/niri-config/src/lib.rs
-index 68f6d0ae..e73a5677 100644
+index f8e00340..71c6e3f5 100644
 --- a/niri-config/src/lib.rs
 +++ b/niri-config/src/lib.rs
 @@ -1656,6 +1656,7 @@ mod tests {
@@ -1835,10 +1835,10 @@ index 00000000..7dcc576d
 +    }
 +}
 diff --git a/src/cli.rs b/src/cli.rs
-index df69aa14..8e01ff90 100644
+index ad0172c9..196995a5 100644
 --- a/src/cli.rs
 +++ b/src/cli.rs
-@@ -102,6 +102,29 @@ pub enum Msg {
+@@ -101,6 +101,29 @@ pub enum Msg {
          #[command(subcommand)]
          action: OutputAction,
      },
@@ -1982,7 +1982,7 @@ index f1655554..e9ce14dd 100644
              let (tx, rx) = async_channel::bounded(1);
              ctx.event_loop.insert_idle(move |state| {
 diff --git a/src/layout/mod.rs b/src/layout/mod.rs
-index 3262624f..24679d2f 100644
+index 9ea43591..5658c51c 100644
 --- a/src/layout/mod.rs
 +++ b/src/layout/mod.rs
 @@ -881,10 +881,9 @@ impl<W: LayoutElement> Layout<W> {
@@ -2000,10 +2000,10 @@ index 3262624f..24679d2f 100644
  
                  self.last_active_workspace_id.insert(
 diff --git a/src/main.rs b/src/main.rs
-index f9563ae6..ba6a9eaf 100644
+index dc748520..1c7579a5 100644
 --- a/src/main.rs
 +++ b/src/main.rs
-@@ -177,6 +177,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
+@@ -193,6 +193,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
      // Handle Ctrl+C and other signals.
      niri::utils::signals::listen(&event_loop.handle());
  
@@ -2017,7 +2017,7 @@ index f9563ae6..ba6a9eaf 100644
      // Create the compositor.
      let display = Display::new().unwrap();
  
-@@ -188,7 +195,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
+@@ -204,7 +211,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
          event_loop.handle(),
          event_loop.get_signal(),
          display,
@@ -2027,10 +2027,10 @@ index f9563ae6..ba6a9eaf 100644
          cli.session,
      )
 diff --git a/src/niri.rs b/src/niri.rs
-index 9c7d24ed..e19e2549 100644
+index 37aaffe1..ea9c5592 100644
 --- a/src/niri.rs
 +++ b/src/niri.rs
-@@ -795,7 +795,7 @@ impl State {
+@@ -796,7 +796,7 @@ impl State {
              || env::var_os("DISPLAY").is_some();
  
          let mut backend = if headless {
@@ -2039,9 +2039,9 @@ index 9c7d24ed..e19e2549 100644
              Backend::Headless(headless)
          } else if has_display {
              let winit = Winit::new(config.clone(), event_loop.clone())?;
-@@ -819,6 +819,10 @@ impl State {
- 
-         let mut state = Self { backend, niri };
+@@ -826,6 +826,10 @@ impl State {
+             spawner,
+         };
  
 +        // Create any declaratively-configured virtual outputs early, so that options like
 +        // `focus-at-startup` can target them.
@@ -2050,7 +2050,7 @@ index 9c7d24ed..e19e2549 100644
          // Load the xkb_file config option if set by the user.
          state.load_xkb_file();
          // Initialize some IPC server state.
-@@ -829,6 +833,61 @@ impl State {
+@@ -836,6 +840,61 @@ impl State {
          Ok(state)
      }
  
@@ -2112,7 +2112,7 @@ index 9c7d24ed..e19e2549 100644
      pub fn refresh_and_flush_clients(&mut self) {
          let _span = tracy_client::span!("State::refresh_and_flush_clients");
  
-@@ -2019,6 +2078,8 @@ impl State {
+@@ -2036,6 +2095,8 @@ impl State {
      }
  
      pub fn reload_output_config(&mut self) {
@@ -2121,7 +2121,7 @@ index 9c7d24ed..e19e2549 100644
          let mut resized_outputs = vec![];
          let mut recolored_outputs = vec![];
  
-@@ -4141,6 +4202,7 @@ impl Niri {
+@@ -4156,6 +4217,7 @@ impl Niri {
          let map_to_output = config.input.touch.map_to_output.as_ref();
          map_to_output
              .and_then(|name| self.output_by_name_match(name))
@@ -2129,7 +2129,7 @@ index 9c7d24ed..e19e2549 100644
              .or_else(|| self.global_space.outputs().next())
      }
  
-@@ -4196,15 +4258,11 @@ impl Niri {
+@@ -4211,15 +4273,11 @@ impl Niri {
      }
  
      pub fn redraw_queued_outputs(&mut self, backend: &mut Backend) {
@@ -2150,7 +2150,7 @@ index 9c7d24ed..e19e2549 100644
              let output = output.clone();
              self.redraw(backend, &output);
          }
-@@ -5362,7 +5420,13 @@ impl Niri {
+@@ -5377,7 +5435,13 @@ impl Niri {
          //
          // However, this should probably be restricted to sending frame callbacks to more surfaces,
          // to err on the safe side.
@@ -2165,7 +2165,7 @@ index 9c7d24ed..e19e2549 100644
          backend.with_primary_renderer(|renderer| {
              #[cfg(feature = "xdp-gnome-screencast")]
              {
-@@ -5460,6 +5524,8 @@ impl Niri {
+@@ -5475,6 +5539,8 @@ impl Niri {
  
          if output_state.unfinished_animations_remain {
              self.queue_redraw(&output);
@@ -2174,7 +2174,7 @@ index 9c7d24ed..e19e2549 100644
          } else {
              let monitors_active = self.monitors_active && backend.is_active();
              self.send_frame_callbacks(&output, monitors_active);
-@@ -5927,6 +5993,51 @@ impl Niri {
+@@ -5942,6 +6008,51 @@ impl Niri {
          }
      }
  
@@ -2227,11 +2227,11 @@ index 9c7d24ed..e19e2549 100644
          let _span = tracy_client::span!("Niri::send_throttle_frame_callbacks");
  
 diff --git a/src/tests/mod.rs b/src/tests/mod.rs
-index ad66c822..0315b76d 100644
+index 3d725bc6..4b065f66 100644
 --- a/src/tests/mod.rs
 +++ b/src/tests/mod.rs
-@@ -12,5 +12,6 @@ mod fullscreen;
- mod layer_shell;
+@@ -13,5 +13,6 @@ mod layer_shell;
+ mod pointer_warping;
  mod remove_output;
  mod transactions;
 +mod virtual_output;
