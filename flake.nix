@@ -161,7 +161,6 @@
     nixbot = {
       url = "github:Mic92/nixbot";
       inputs.nixpkgs.follows = "nixpkgs";
-      inputs.treefmt-nix.follows = "treefmt-nix";
     };
 
     microvm = {
@@ -187,7 +186,6 @@
       url = "github:numtide/llm-agents.nix";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.flake-parts.follows = "flake-parts";
-      inputs.treefmt-nix.follows = "treefmt-nix";
       inputs.systems.follows = "systems";
     };
 
