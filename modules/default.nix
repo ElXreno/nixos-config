@@ -38,6 +38,7 @@ let
     stylix.homeModules.default
     niri.homeModules.stylix
     flydigictl.homeModules.default
+    agent-kit.homeModules.default
     spicetify-nix.homeManagerModules.spicetify
   ];
 

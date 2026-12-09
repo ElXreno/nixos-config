@@ -24,7 +24,7 @@ let
     ;
   cfg = config.${namespace}.programs.antigravity;
   home = config.home.homeDirectory;
-  guard = config.${namespace}.programs.agent-guard;
+  guard = config.programs.agent-guard;
   agGuard = guard.harnesses.antigravity;
 
   stripFrontmatter =
@@ -216,20 +216,20 @@ in
   };
 
   config = mkIf cfg.enable {
+    programs.agent-guard.harnesses.antigravity = {
+      transcripts = "${home}/.gemini/antigravity-cli/brain";
+      shellReadRoots = [
+        "${home}/.gemini"
+        "${home}/.claude"
+      ];
+      createRoots = [ "${home}/.gemini" ];
+      memoryPaths = [ "${home}/.claude/projects/*/memory/" ];
+    };
+
     ${namespace}.programs = {
       agent-browser.enable = true;
       camoufox-cli.enable = true;
       mcp.enable = true;
-
-      agent-guard.harnesses.antigravity = {
-        transcripts = "${home}/.gemini/antigravity-cli/brain";
-        shellReadRoots = [
-          "${home}/.gemini"
-          "${home}/.claude"
-        ];
-        createRoots = [ "${home}/.gemini" ];
-        memoryPaths = [ "${home}/.claude/projects/*/memory/" ];
-      };
     };
 
     home.packages = [

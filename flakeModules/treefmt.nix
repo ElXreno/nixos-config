@@ -13,7 +13,9 @@
           statix.enable = true;
           prettier = {
             enable = true;
-            includes = [ "*.js" ];
+            includes = [
+              "*.js"
+            ];
           };
         };
 

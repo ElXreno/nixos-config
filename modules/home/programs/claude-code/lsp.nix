@@ -23,7 +23,7 @@ in
         ) lsp.servers)
         {
           go = {
-            command = lib.getExe pkgs.${namespace}.gopls-scope;
+            command = lib.getExe pkgs.gopls-scope;
             args = [ (lib.getExe pkgs.gopls) ];
           };
           python = {

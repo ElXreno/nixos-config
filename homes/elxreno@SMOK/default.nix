@@ -45,33 +45,34 @@
     };
   };
 
+  programs.memory = {
+    disableBuiltin = true;
+    embed.url = "http://kurwa:8096,http://bimba:8096";
+    rerank.url = "http://kurwa:8101,http://bimba:8101";
+    recall = {
+      pool = "reg";
+      extraArgs = [
+        "--reg-cos"
+        "0.65"
+        "--reg-margin"
+        "0.05"
+        "--reg-pointer-cos"
+        "0.5"
+        "--embed-max-chars"
+        "2000"
+        "--rerank-doc-chars"
+        "2000"
+        "--rerank-timeout"
+        "6s"
+      ];
+    };
+    shadowPool = "fused-reg";
+  };
+
   ${namespace} = {
     programs = {
       antigravity.enable = true;
-      memory = {
-        enable = true;
-        disableBuiltin = true;
-        embed.url = "http://kurwa:8096,http://bimba:8096";
-        rerank.url = "http://kurwa:8101,http://bimba:8101";
-        recall = {
-          pool = "reg";
-          extraArgs = [
-            "--reg-cos"
-            "0.65"
-            "--reg-margin"
-            "0.05"
-            "--reg-pointer-cos"
-            "0.5"
-            "--embed-max-chars"
-            "2000"
-            "--rerank-doc-chars"
-            "2000"
-            "--rerank-timeout"
-            "6s"
-          ];
-        };
-        shadowPool = "fused-reg";
-      };
+      memory.enable = true;
       gpg.enable = true;
     };
 

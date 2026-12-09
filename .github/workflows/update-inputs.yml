@@ -35,7 +35,7 @@ jobs:
         run: |
           set -euo pipefail
           cp flake.lock "$RUNNER_TEMP/before.lock"
-          inputs=$(jq -r '.nodes.root.inputs | keys | map(select(. != "roj")) | join(" ")' flake.lock)
+          inputs=$(jq -r '. as $lock | .nodes.root.inputs | to_entries | map(select((.value | type == "string") and (($lock.nodes[.value].locked.url // "") | startswith("ssh://") | not)) | .key) | join(" ")' flake.lock)
           # shellcheck disable=SC2086
           nix flake update $inputs
 

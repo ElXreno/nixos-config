@@ -1,5 +1,28 @@
 {
   "nodes": {
+    "agent-kit": {
+      "inputs": {
+        "nixbot": [
+          "nixbot"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796818655,
+        "narHash": "sha256-e8Cd/XL9GyccKsU3SqPG/ejtT1SsPtLrwCnhMdjO19A=",
+        "ref": "refs/heads/main",
+        "rev": "80a420fd531ce164157d1cc21a56b1634b75dca4",
+        "revCount": 91,
+        "type": "git",
+        "url": "ssh://git@github.com/ElXreno/agent-kit"
+      },
+      "original": {
+        "type": "git",
+        "url": "ssh://git@github.com/ElXreno/agent-kit"
+      }
+    },
     "base16": {
       "inputs": {
         "fromYaml": "fromYaml"
@@ -989,6 +1012,7 @@
     },
     "root": {
       "inputs": {
+        "agent-kit": "agent-kit",
         "clan-core": "clan-core",
         "courbet": "courbet",
         "disko": "disko",

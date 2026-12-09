@@ -21,6 +21,9 @@ has_config() {
 
 case "$name" in
   *.py)
+    case "$file" in
+      /mnt/scratch/*) exit 0 ;;
+    esac
     output=$(cd "$dir" && @ruff@ check --output-format concise --no-fix "$file" 2>&1)
     ;;
   Dockerfile | Dockerfile.* | *.dockerfile | *.Dockerfile)

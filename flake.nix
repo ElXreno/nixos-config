@@ -118,6 +118,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    agent-kit = {
+      url = "git+ssh://git@github.com/ElXreno/agent-kit";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.nixbot.follows = "nixbot";
+    };
+
     courbet = {
       url = "github:ElXreno/nixos-courbet";
       inputs.nixpkgs.follows = "nixpkgs";

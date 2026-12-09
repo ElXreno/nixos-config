@@ -72,6 +72,7 @@ in
         darktable.enable = true;
         go.enable = true;
         herdr.enable = true;
+        rethink.enable = true;
         spicetify.enable = true;
         ssh.enable = true;
         telegram-desktop.enable = true;

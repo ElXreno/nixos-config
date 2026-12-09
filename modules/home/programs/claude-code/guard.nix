@@ -16,7 +16,7 @@ let
     ;
   cfg = config.${namespace}.programs.claude-code;
   home = config.home.homeDirectory;
-  guard = config.${namespace}.programs.agent-guard;
+  guard = config.programs.agent-guard;
   cc = guard.harnesses.claude-code;
   editTools = "Edit|MultiEdit|Write";
   evidenceMatcher = concatMapStringsSep "|" (replaceStrings [ "*" ] [ ".*" ]) cc.evidenceTools;
@@ -27,7 +27,7 @@ let
 in
 {
   config = mkIf cfg.enable {
-    ${namespace}.programs.agent-guard = {
+    programs.agent-guard = {
       defaultHarness = "claude-code";
       harnesses.claude-code = {
         transcripts = "${home}/.claude/projects";
@@ -71,6 +71,12 @@ in
       }
       // optionalAttrs (cc.evidenceTools != [ ]) {
         PreCompact = [ { hooks = [ hook ]; } ];
+        SessionStart = [
+          {
+            matcher = "compact";
+            hooks = [ hook ];
+          }
+        ];
       };
 
       settings.env.AGENT_GUARD_ASK_TIMEOUT_MS = toString (guard.askTimeoutMinutes * 60 * 1000);

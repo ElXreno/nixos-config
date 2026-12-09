@@ -210,7 +210,7 @@ let
       config.systemd.package
     ];
     text = ''
-      mem=${lib.getExe pkgs.${namespace}.mem}
+      mem=${lib.getExe pkgs.mem}
       runRoot=${lib.escapeShellArg cfg.runRoot}
       stateDir=${lib.escapeShellArg stateDir}
       sshProxy=${config.systemd.package}/lib/systemd/systemd-ssh-proxy

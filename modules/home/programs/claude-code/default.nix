@@ -11,6 +11,7 @@ let
     mkIf
     mkEnableOption
     mkOption
+    optional
     optionalAttrs
     types
     ;
@@ -73,10 +74,11 @@ in
   };
 
   config = mkIf cfg.enable {
+    programs.agent-guard.harnesses.claude-code.agentStores = mkIf cfg.observer.enable [
+      "${config.xdg.stateHome}/claude-observer/agents"
+    ];
+
     ${namespace}.programs = {
-      agent-guard.harnesses.claude-code.agentStores = mkIf cfg.observer.enable [
-        "${config.xdg.stateHome}/claude-observer/agents"
-      ];
       agent-browser.enable = true;
       camoufox-cli.enable = true;
       mcp.enable = true;
@@ -86,7 +88,8 @@ in
       sweepLedger
       memoryReconcile
       pkgs.${namespace}.rea-full
-    ];
+    ]
+    ++ optional cfg.observer.enable pkgs.agent-board;
 
     home.file.".claude/workflows" = {
       source = ./workflows;
@@ -94,9 +97,9 @@ in
     };
 
     # workaround for https://github.com/nix-community/home-manager/issues/9906
-    home.file."${config.programs.claude-code.configDir}/skills/goal".source = ./plugins/goal;
+    home.file."${config.programs.claude-code.configDir}/skills/goal".source = pkgs.claude-goal;
     home.file."${config.programs.claude-code.configDir}/skills/observer" = mkIf cfg.observer.enable {
-      source = ./plugins/observer;
+      source = pkgs.claude-observer;
     };
 
     # /effort, /model and /tui rewrite settings.json, which fails on a store symlink.

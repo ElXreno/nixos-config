@@ -142,7 +142,7 @@ let
     ++ reverse
     ++ [
       pkgs.${namespace}.camoufox-cli
-      pkgs.${namespace}.mem
+      pkgs.mem
     ]
     ++ (with pkgs; [
       claude-code
@@ -217,7 +217,7 @@ let
     type = "command";
     command = lib.escapeShellArgs (
       [
-        (getExe pkgs.${namespace}.mem)
+        (getExe pkgs.mem)
         "hook"
         event
       ]

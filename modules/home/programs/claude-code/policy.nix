@@ -7,7 +7,7 @@
 }:
 let
   cfg = config.${namespace}.programs.claude-code;
-  inherit (config.${namespace}.programs.agent-guard) scratchBase;
+  inherit (config.programs.agent-guard) scratchBase;
   tailnet = osConfig.clan.core.settings.domain;
 in
 {

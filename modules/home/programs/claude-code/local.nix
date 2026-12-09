@@ -27,8 +27,15 @@ let
           description = "${m.peer}, ${toString (m.ctxSize / 1024)}k context";
         }) gateway.models;
       };
-      env.OBSERVER_EVERY_STEPS = toString cfg.local.observerEverySteps;
+      env = {
+        OBSERVER_EVERY_STEPS = toString cfg.local.observerEverySteps;
+        OBSERVER_REPLACE_COMPACT = "1";
+      };
     }
+  );
+
+  appendPromptArgs = lib.optionalString (cfg.local.appendSystemPrompt != "") (
+    " --append-system-prompt " + lib.escapeShellArg cfg.local.appendSystemPrompt
   );
 
   launch = ''
@@ -39,11 +46,13 @@ let
     export ANTHROPIC_DEFAULT_OPUS_MODEL="$model"
     export ANTHROPIC_DEFAULT_SONNET_MODEL="$model"
     export ANTHROPIC_DEFAULT_FABLE_MODEL="$model"
+    export ANTHROPIC_DEFAULT_HAIKU_MODEL="$model"
     export CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1
     export CLAUDE_CODE_NO_MODEL_FALLBACK=1
     export CLAUDE_CODE_MAX_CONTEXT_TOKENS="$ctx"
     export CLAUDE_CODE_MAX_OUTPUT_TOKENS=${toString cfg.local.maxOutputTokens}
     export CLAUDE_CODE_ATTRIBUTION_HEADER=0
+    export CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK=1
     export API_TIMEOUT_MS=3600000
     export CLAUDE_STREAM_IDLE_TIMEOUT_MS=3600000
     export CLAUDE_CODE_GOAL_CHECK_TIMEOUT_MS=${toString (gateway.responseHeaderTimeout * 1000)}
@@ -51,7 +60,7 @@ let
     export ENABLE_TOOL_SEARCH="$toolsearch"
     export CLAUDE_LOCAL_COMMAND="claude-local-$peer"
     export MEM_AGENT=${cfg.local.memAgent}
-    exec claude --model "$model" --effort ${cfg.local.effort} --settings ${settings} --permission-mode ${cfg.local.permissionMode} "$@"
+    exec claude --model "$model" --effort ${cfg.local.effort} --settings ${settings} --permission-mode ${cfg.local.permissionMode}${appendPromptArgs} "$@"
   '';
 
   wrapper =
@@ -159,6 +168,17 @@ in
       ];
       default = "bypassPermissions";
       description = "Permission mode for claude-local; auto needs the Anthropic classifier, so the default skips permission prompts and leaves the guarding to hooks.";
+    };
+    appendSystemPrompt = mkOption {
+      type = types.lines;
+      default = ''
+        # Persistence and Branch Discipline
+
+        - Never abandon, timebox, or switch away from a branch because of elapsed time, step count, thinking length, or difficulty. Thoughts like "I'm spending too long" or "let me move on" are invalid reasons to pivot.
+        - Dig as deep as the problem requires on the active branch: follow the call chain, inspect the next layer, test concrete hypotheses, and exhaust the relevant tools.
+        - Switch to a different route ONLY when the current branch is strictly proven to be a dead end by concrete empirical evidence (an exact command/output, error invariant, code path, or architectural impossibility). Record that proof with board_note(op=close) before pivoting.
+      '';
+      description = "Static text appended to the system prompt in claude-local; empty disables --append-system-prompt.";
     };
   };
 
