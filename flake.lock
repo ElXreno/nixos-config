@@ -239,11 +239,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796676218,
-        "narHash": "sha256-EyuYIgWgkbFl8xgHlIFr/5bZLhodge8AYVWKnc/bGm8=",
+        "lastModified": 1796912355,
+        "narHash": "sha256-wqU68YYaaIq4x24qBe3IrlnOwxrB5DPYrHY2gbDIcWs=",
         "owner": "nix-community",
         "repo": "disko",
-        "rev": "4c5311618475463ea759d4a6f8db95e135e665e4",
+        "rev": "e1bafa5eb173b5449fd61e5cb39ec175418fb15e",
         "type": "github"
       },
       "original": {
@@ -262,11 +262,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796804735,
-        "narHash": "sha256-EMSSIeH7Zlp4m7pxrCuFdSLdZM873JWmFNpcb4p4uhs=",
+        "lastModified": 1796903820,
+        "narHash": "sha256-DXsmzRJzD4+mScK45vHXISF+WpICqcBrW1R03HNrYH8=",
         "owner": "petrkozorezov",
         "repo": "firefox-addons-nix",
-        "rev": "c2b6ccb295e570ea6d22e31ab324a225de2f73ec",
+        "rev": "3d149245779687513d76e575c7f754ead1972144",
         "type": "github"
       },
       "original": {
@@ -574,11 +574,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796814412,
-        "narHash": "sha256-D8X7zelYHZVTN+2l/RFe+eOHBYYSGM8Ck//7vs7HU+Q=",
+        "lastModified": 1796892309,
+        "narHash": "sha256-wXvZDH4OY4dFYOuGhD0nlzorXDypJL15cLWxl8DyA7U=",
         "owner": "numtide",
         "repo": "llm-agents.nix",
-        "rev": "c75f5c2152a177b8cc227a3e57c1b91801c6e059",
+        "rev": "e641f80b4ed274d2eafaadef87d9fa8590edd6a0",
         "type": "github"
       },
       "original": {
@@ -644,11 +644,11 @@
         "xwayland-satellite-unstable": "xwayland-satellite-unstable"
       },
       "locked": {
-        "lastModified": 1796748175,
-        "narHash": "sha256-Sg5z6De2bwFjxqZEQnb61teuJsa+QmyyIHEXAeQx29U=",
+        "lastModified": 1796892820,
+        "narHash": "sha256-MR1K3ZQlbfJa4Qm8oIWHGquadA6yQocjyTnygixkZMs=",
         "owner": "epireyn",
         "repo": "niri-flake",
-        "rev": "8efb2c0b82834ee0b3b76a4d8be5896b51d88532",
+        "rev": "29cc9cf29de7fdf1e9ef7d9ab8b2e0f7f13feb5e",
         "type": "github"
       },
       "original": {
@@ -677,11 +677,11 @@
     "niri-unstable": {
       "flake": false,
       "locked": {
-        "lastModified": 1796745396,
-        "narHash": "sha256-ENnMpgUcJAk4urKQow3nQwZG/uInzRFq51SgpUKjuOs=",
+        "lastModified": 1796793817,
+        "narHash": "sha256-2uvZTp5pwgpG3MCqQQl69zBYPCsHLIHUr9d50CXeThU=",
         "owner": "niri-wm",
         "repo": "niri",
-        "rev": "b116e1af4faee2700529609a11d309fd7ba9e8ec",
+        "rev": "7aa0d0ea570a4d71cc709586a0a709ea9ca97a3a",
         "type": "github"
       },
       "original": {
@@ -761,11 +761,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796302384,
-        "narHash": "sha256-XdUQqLYVtg0y5bwH/GMqwLugsssrB01CvXS0aFyt9hs=",
+        "lastModified": 1796840870,
+        "narHash": "sha256-6JOfXKgrxQ4BMrYM6/7dSxBSgChieNb+TRUoRulWCrU=",
         "owner": "ElXreno",
         "repo": "nix-keenetic",
-        "rev": "6cdc0828ecb588c727b8a5b324ff70ba001c9313",
+        "rev": "5bc063d8ff607c732d25383506d8c06e14893196",
         "type": "github"
       },
       "original": {
@@ -785,11 +785,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796813649,
-        "narHash": "sha256-YqiTf8ZCDUiDVhuApVrwHwYdXGJ4eLxSJl4NTqZGaUk=",
+        "lastModified": 1796911621,
+        "narHash": "sha256-To6q13BgKd+gaqgvA7wIfqDdT4SLa9mHpbeyT1y08fo=",
         "owner": "Infinidoge",
         "repo": "nix-minecraft",
-        "rev": "3faa3c19b197ed0267520899aafe06620d64ce9a",
+        "rev": "0a180b95c03cb7d00129cd553a20e40eb0468663",
         "type": "github"
       },
       "original": {
@@ -1325,11 +1325,11 @@
     },
     "vpn-confinement": {
       "locked": {
-        "lastModified": 1794523109,
-        "narHash": "sha256-AwEm7+NWkEgyZsKLlR3a0qU/V0uIirwCuxSLpmAiufA=",
+        "lastModified": 1796859621,
+        "narHash": "sha256-dWoLXRTRMr7qaKE5wK+sHVZRA8r8BK0rVP6tJAQeu1I=",
         "owner": "Maroka-chan",
         "repo": "VPN-Confinement",
-        "rev": "eeab5446fdbba273905da915805db665524abda6",
+        "rev": "9c8927688edfd45cc5edfca053e78a5342eca67f",
         "type": "github"
       },
       "original": {
