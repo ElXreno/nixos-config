@@ -44,6 +44,7 @@
           let
             root = "/mnt/models/deepseek-v4.1-flash-1017-xolotl";
             unsloth = "/mnt/models/deepseek-v4.1-flash-1017-unsloth-ud-q2kxl";
+            exl3 = "/mnt/models/deepseek-v4.1-flash-1017-exl3-eaq-v1-2.9bpw";
           in
           {
             model = "${unsloth}/DeepSeek-V4.1-Flash-1017-UD-Q2_K_XL-00001-of-00007.gguf";
@@ -65,6 +66,8 @@
             extraArgs = [
               "--vram-margin"
               "1.3"
+              "--exl3-experts"
+              "${exl3}/experts.exl3e"
             ];
             environment = {
               STRATA_ZFS_ARC = "1";
