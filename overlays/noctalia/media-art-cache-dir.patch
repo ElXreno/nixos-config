@@ -2,13 +2,14 @@ diff --git a/src/dbus/mpris/mpris_art.cpp b/src/dbus/mpris/mpris_art.cpp
 index 4435dbd..72f325f 100644
 --- a/src/dbus/mpris/mpris_art.cpp
 +++ b/src/dbus/mpris/mpris_art.cpp
-@@ -4,6 +4,7 @@
- #include "net/http_client.h"
- #include "net/uri.h"
+@@ -1,6 +1,8 @@
+ #include "dbus/mpris/mpris_art.h"
  
 +#include <cstdlib>
- #include <format>
- #include <string_view>
++
+ #include "dbus/mpris/mpris_service.h"
+ #include "net/http_client.h"
+ #include "net/uri.h"
  
 @@ -211,8 +212,18 @@ namespace mpris {
  
