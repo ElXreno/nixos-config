@@ -20,6 +20,7 @@ let
     hasInfix
     mapAttrsToList
     optional
+    optionals
     optionalAttrs
     optionalString
     types
@@ -49,6 +50,7 @@ let
   basePackage = stripClangRpath cfg.package;
 
   sysfsConfigInitRootUrl = "https://github.com/NVIDIA/open-gpu-kernel-modules/commit/369378dc1552ae46f7f95a598a085c0025e464b3.patch";
+  needsSysfsConfigInitRoot = !versionAtLeast cfg.package.version "620.85";
 
   openPatches =
     (
@@ -72,6 +74,8 @@ let
     ++ [
       ./patches/nvidia-drm-output-bpc-displayport.patch
       ./patches/nvidia-drm-zero-dumb-buffers.patch
+    ]
+    ++ optionals needsSysfsConfigInitRoot [
       (pkgs.fetchpatch {
         name = "nvidia-sysfs-config-init-root-nv-pci.patch";
         url = sysfsConfigInitRootUrl;
@@ -155,7 +159,7 @@ let
             patches = (o.patches or [ ]) ++ openPatches;
             postPatch =
               (o.postPatch or "")
-              + ''
+              + optionalString needsSysfsConfigInitRoot ''
                 substituteInPlace kernel-open/nvidia/nv-pci.c \
                   --replace-fail '#include <linux/kthread.h>' $'#include <linux/kthread.h>\n#include <linux/fs_struct.h>'
               ''
