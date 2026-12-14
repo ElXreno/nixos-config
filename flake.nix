@@ -235,6 +235,17 @@
               hash = "sha256-Lj3RlXOUD/qvirmVaWWK1n88WGLtgJcJQS/NyXbx+lo=";
             })
 
+            # NixOS/nixpkgs#600547
+            (patcher.fetchpatch {
+              name = "python3Packages-meteorjson.patch";
+              url = "https://github.com/NixOS/nixpkgs/commit/a8e39ebe456cc2728f844c074a981e12ec28383a.patch";
+              hash = "sha256-lp2RSzx+2/oYi1PiHnreq3aAKyl1pSEzCvfUzWkgoQk=";
+            })
+            (patcher.fetchpatch {
+              name = "home-assistant-2026.12.2.patch";
+              url = "https://github.com/NixOS/nixpkgs/commit/c794b77c26cced30be97f482ad05f232364bfd38.patch";
+              hash = "sha256-ITf751JgrTQCiTxvj4C002Y+IySwkuyUW2JyiZv58LI=";
+            })
           ];
 
           nix-minecraft.patches = [
