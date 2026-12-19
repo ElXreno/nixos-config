@@ -47,13 +47,13 @@ let
       '') ghidraJars
     );
 
-  version = "7.1.0";
+  version = "7.2.0";
 
   src = fetchFromGitHub {
     owner = "bethington";
     repo = "ghidra-mcp";
     rev = "v${version}";
-    hash = "sha256-4xWLBpdkktFCf2yI4bHDqpE+jXqZ8k8QdPM9Nh0Yf1w=";
+    hash = "sha256-1hhJi8t5QJoI3SwMTdWoxKfnobthrMdrGBx8+Fwflus=";
   };
 
   pythonPackages = python3Packages.overrideScope (final: _prev: { mcp = final.mcp_1; });
@@ -89,7 +89,7 @@ maven.buildMavenPackage {
 
   afterDepsSetup = installGhidraJars "-o" "$mvnDeps/.m2";
 
-  mvnHash = "sha256-bwwQze6+saD7OLqGviEoQgwuDN8hTxNHRaS26YbsXew=";
+  mvnHash = "sha256-p2zS8WCN4ocLJGkgZUv+lYIAj5hEKRwIHEXj7abKz1k=";
 
   nativeBuildInputs = [ unzip ];
 

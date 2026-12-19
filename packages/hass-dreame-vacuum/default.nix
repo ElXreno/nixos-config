@@ -54,13 +54,13 @@ in
 buildHomeAssistantComponent rec {
   owner = "Tasshack";
   domain = "dreame_vacuum";
-  version = "2.0.3";
+  version = "2.0.5";
 
   src = fetchFromGitHub {
     inherit owner;
     repo = "dreame-vacuum";
     tag = "v${version}";
-    hash = "sha256-CAx0vhpFybmXGERGBTGIBjzByPsX2b6WQgPBlCmpYys=";
+    hash = "sha256-HmSj4dZtxlsP+MiJdsdNrrW/GPtx2JH6HN7vz5vMWSU=";
   };
 
   dependencies = [
